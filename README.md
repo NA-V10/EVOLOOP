@@ -4,27 +4,44 @@ Research platform for **REPO: Recursive Experience-to-Policy Optimization**. It 
 learns *which improvement strategies work* (using a contextual bandit over verified outcomes) outperforms agents that
 use fixed reflection, experience learning, or non-adaptive evolution.
 
-Status: **Milestone 0** (specification and contracts). No experiment has been run, and no results exist yet.
+Status: **Milestone 2** (persistence) in progress; Milestones 0 and 1 are complete. No experiment has been run, and no
+results exist yet.
 
 * Design documents: [docs/](docs/README.md)
 * Implementation plan and milestone status: [docs/implementation-plan.md](docs/implementation-plan.md)
 
 ## Development
 
-Requires Python 3.12/3.13 managed by [uv](https://docs.astral.sh/uv/). Docker, Postgres and API keys are not needed
-for Milestone 0.
+Requires Python 3.12/3.13 managed by [uv](https://docs.astral.sh/uv/). Sandbox runs need Docker; persistence needs
+Postgres (run in Docker). Secrets live only in a gitignored `.env`: copy `.env.example` and fill it in.
 
 ```bash
 uv sync                                   # create .venv with dev tools
-uv run pytest                             # unit tests (M0 acceptance tests)
-uv run ruff check . && uv run ruff format --check .
-uv run mypy                               # strict, src/ only
-uv run lint-imports                       # module-boundary contracts
-uv run python -m evoloop.contracts.schema_export          # regenerate schemas/
-uv run python -m evoloop.contracts.schema_export --check  # verify committed schemas
+uv run python scripts/check.py            # every gate: ruff, format, mypy --strict, import-linter, schemas, pytest
 ```
 
-Or run every gate at once: `uv run python scripts/check.py`.
+Tests that need Docker or Postgres are marked `docker` / `postgres` and skip cleanly when either is unavailable.
+Postgres tests create and drop their own databases; they never touch the development database.
+
+**Database** (Postgres 16, `docker-compose.yml`, listening on 127.0.0.1 only):
+
+```bash
+docker compose up -d postgres             # credentials from .env (EVOLOOP_PG_*)
+uv run evoloop db upgrade                 # migrate (owner account)
+uv run evoloop db roles                   # logins for evoloop_learner / evoloop_eval (passwords from .env)
+```
+
+**Runs**:
+
+```bash
+uv run evoloop run-task --task toy-ranges --model configs/models/fake-coder.yaml \
+    --fake-script configs/fake-scripts/toy-ranges.yaml --db      # store the trajectory in Postgres
+uv run evoloop trajectories list --purpose pilot
+uv run evoloop replay <trajectory_id>                             # re-run from the recording, compare events
+uv run evoloop check-provider --model configs/models/openai-gpt-6-luna-coder.yaml   # real provider, one request
+```
+
+Real-provider commands need `EVOLOOP_BUDGET_USD`; total spend is capped by `var/spend/ledger.jsonl` (ADR-019).
 
 ## Layout
 

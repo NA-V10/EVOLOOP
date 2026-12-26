@@ -7,6 +7,7 @@ Status values: Proposed → Accepted / Rejected / Superseded.
 * ADR-014 to ADR-017: **Accepted** (made during M1 implementation, 2026-12-26; listed in the M1 report for review).
 * ADR-018: **Accepted** (EvoBench pilot, 2026-12-26; listed in the M1 report for review).
 * ADR-019: **Accepted** (real-provider pilot, 2026-12-26; listed in the M1 report for review).
+* ADR-020, ADR-021: **Proposed** (M2 persistence, 2026-12-26; listed in the M2 report for review).
 
 ---
 
@@ -202,3 +203,66 @@ prices are wrong, the cap is wrong by the same factor, so the prices must be che
 (the gpt-6-luna prices are marked unverified). The ledger is per machine: it does not see spend from other machines
 or tools using the same key. `ModelConfig.reasoning_effort` (optional, sent only when set) was added in the same
 change; it is part of the config hash.
+
+## ADR-020 Persistence: integrity is enforced by the database, not by the code that writes
+**Context.** Every learning claim must trace back to immutable records (docs/README.md). Code-level checks can be
+bypassed by a bug, a script or a later module; the M2 schema has to hold its invariants on its own.
+**Decision.**
+* **Immutability in triggers.** `core.reject_mutation` rejects `UPDATE`, `DELETE` and `TRUNCATE` (SQLSTATE `EV001`)
+  on every table in `evoloop.db.tables.IMMUTABLE_TABLES`. Triggers bind every role, the schema owner included.
+* **Trajectories are written in two phases.** The sink inserts the header unfinalized with the first event and then
+  each event as it happens; `TrajectoryStore.finalize` checks that the stored events equal the assembled trajectory,
+  writes the end-of-run columns and sets `finalized`. `core.guard_trajectory` (SQLSTATE `EV001`/`EV002`):
+  * no row may be inserted already finalized, and no row is ever deleted;
+  * before finalisation, only end-of-run columns may change; after it, nothing may change;
+  * finalisation requires the last event to be `task_completed`.
+  `core.guard_event` rejects events for finalized or unknown trajectories, out-of-sequence events, and events whose
+  artifact references are not registered. A run that dies midway stays visible as an unfinalized trajectory.
+  `started_at` is the timestamp of the first event, so the streamed header and the assembled trajectory agree.
+* **Exact round-trip.** `finalize` and `save` re-read the trajectory and refuse to commit unless it equals the
+  contract that was written.
+* **Purposes are split by schema.** `train`, `skill_trial` and `pilot` live in `core`; `selection_eval` and
+  `test_eval` in `sealed` (CHECK constraints, plus the store refuses the wrong schema). `sealed` has its own
+  `artifacts`, `trajectory_events` and `trajectory_model_configs` tables, because the events and tool output of
+  test-split runs reveal test tasks as much as the header does.
+* **Roles.** The migration creates `evoloop_learner` and `evoloop_eval` without logins; `evoloop db roles` enables
+  logins with passwords from `.env`. Roles are cluster-wide, so downgrades leave them in place. The learner has no
+  privilege at all on `sealed`; both roles can insert into `audit.audit_log` but not read it. Active-pointer
+  changes are written to the audit log by trigger.
+* **Frozen migrations.** A revision never imports EvoLoop code; enum values are literals. A unit test fails when a
+  contract enum drifts from the frozen values, and an integration test fails when the migrated schema differs from
+  `evoloop.db.tables` (Alembic `compare_metadata`).
+* **Privilege tests.** Tests connect as the owner and assume a role through the `role` startup parameter. A
+  `SET ROLE` statement inside a transaction is undone by the next rollback, which silently turned the test
+  connection back into the owner after the first denied query. A regression test guards this.
+
+**Deviations from data-model.md (v0.1 draft).**
+* `agent_versions` has no `agent_id`: versions are content-addressed and shared (B0 to B4 start from the same seed
+  version). Agents reach versions through `active_pointers`.
+* `trajectories.model_config_ids[]` became the join table `trajectory_model_configs (trajectory_id, workload,
+  model_config_hash)` with foreign keys, which an array cannot have.
+* Added trajectory columns: `schema_version`, `sandbox_image_id`, `visible_passed/failed/errors/skipped`,
+  `tokens_reasoning`, `recording_ref` (ADR-021). `repo_meta` is `repository` (the `RepositoryRef` contract).
+* Deferred to the milestone that first produces them: `benchmark_versions`, `repositories`, `tasks` and
+  `sealed.task_secrets` (M6), `memory_snapshots` (M3), `experiments` (M8). Until then `task_id`,
+  `memory_snapshot_id` and `experiment_id` are plain columns without foreign keys.
+* `AgentRegistry` (contracts/protocols.py) is now async, like every other I/O protocol.
+
+**Consequences.** Nine mutation checks (one defence removed at a time: an immutability trigger, the finalized guard,
+the delete guard, the sequence check, the artifact check, the learner's sealed denial, the audit read denial, the eval
+role's core write denial, pointer auditing) each made a test fail. Each event costs one round trip to Postgres
+during the run; with 2 to 3 concurrent sandboxes that is negligible next to tool and model latency.
+
+## ADR-021 Replays are compared on full event content, from a recording stored with the trajectory
+**Context.** ADR-016 compared a replay's event *shape* (types, tool arguments, test counts). M2 requires that a
+replay of a *stored* trajectory reproduce an identical event sequence.
+**Decision.** `run-task --db` records the model responses, redacts them like every other artifact, stores them as an
+artifact (`application/x-ndjson`) and links it as `Trajectory.recording_ref`. `evoloop replay <id>` loads the harness
+and model config from the registry, the task from the tasks file (refusing it if its repository changed), and replays
+the recording sequentially in a fresh sandbox. `evoloop.trajectory.replay.compare_replay` compares every field of every
+event except `trajectory_id`, `ts`, `duration_ms`, `output_ref` and `report_ref` (identity, timing, and blobs of raw
+tool output, which contain pytest timings), then the outcome, final patch, usage, cost and visible tests.
+**Consequences.** Stricter than ADR-016: rationales, plans, edits (diff hashes), exit codes, model ids, usage and
+costs must all match. Unit tests show each of those differences is reported and only the listed fields are ignored.
+Replay needs the artifact root the run used (`EVOLOOP_ARTIFACT_ROOT`, default `var/artifacts`). Replays are not
+stored; they are checks, not new evidence.

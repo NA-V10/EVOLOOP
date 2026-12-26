@@ -30,16 +30,20 @@ from urllib.parse import urlsplit
 
 import yaml
 
+from evoloop.cli_db import DbCliError, add_db_role_arg, artifact_root, db_command, engine_for, trajectories_command
+from evoloop.cli_db import add_parsers as add_db_parsers
 from evoloop.contracts.enums import RunPurpose, Workload
 from evoloop.contracts.harness import HarnessBundle
 from evoloop.contracts.model import ChatMessage, ChatRequest, ModelConfig, ToolSchema
-from evoloop.contracts.protocols import ModelProvider
+from evoloop.contracts.protocols import EventSink, ModelProvider
 from evoloop.contracts.sandbox import SandboxSpec
 from evoloop.contracts.task import ExecutionLimits, TaskSpec
+from evoloop.contracts.trajectory import RunResult, Trajectory
 from evoloop.evaluation.sealed.authoring import AuthoringError, build
 from evoloop.evaluation.sealed.grading import SealedBundle, SealedIntegrityError, grade_patch, load_lock
 from evoloop.evaluation.sealed.validation import validate_task
 from evoloop.experiments.catalog import load_yaml_contract
+from evoloop.registry.store import PostgresRegistry, RegistryError
 from evoloop.runtime.loop import AgentLoop
 from evoloop.runtime.memory_view import EmptyMemoryView
 from evoloop.runtime.providers.errors import ProviderError
@@ -51,8 +55,10 @@ from evoloop.runtime.repos import LocalRepoResolver, RepositoryError
 from evoloop.runtime.sandbox.base import HARNESS_GIT
 from evoloop.runtime.sandbox.docker import DockerSandboxFactory
 from evoloop.runtime.spend import BudgetExhaustedError, SpendLedger
-from evoloop.trajectory.artifacts import LocalArtifactStore
+from evoloop.trajectory.artifacts import InMemoryArtifactStore, LocalArtifactStore
+from evoloop.trajectory.replay import compare_replay
 from evoloop.trajectory.sinks import CollectingSink, TrajectoryHeader, assemble_trajectory
+from evoloop.trajectory.store import PostgresEventSink, TrackingArtifactStore, TrajectoryNotFoundError, TrajectoryStore
 
 
 class CliError(Exception):
@@ -175,21 +181,6 @@ async def run_task(args: argparse.Namespace) -> dict[str, object]:
     if ledger is not None:
         ledger.ensure_room(args.max_usd + RUN_OVERSHOOT_USD)
     out = Path(args.out)
-    store = LocalArtifactStore(out / "artifacts")
-    factory = DockerSandboxFactory(SandboxSpec())
-    redactor = Redactor.from_environment(extra=secrets)
-    loop = AgentLoop(provider, config, factory, resolver, store, redactor)
-    sink = CollectingSink()
-    result, info = await loop.run_detailed(task, bundle, EmptyMemoryView(), limits, sink, seed=args.seed)
-    if ledger is not None:
-        ledger.record(
-            kind="run-task",
-            ref=result.trajectory_id,
-            model_id=config.model_id,
-            cost_usd=result.cost_usd,
-            prompt_tokens=result.usage.prompt_tokens,
-            completion_tokens=result.usage.completion_tokens,
-        )
     header = TrajectoryHeader(
         task_id=task.task_id,
         agent_version_hash=bundle.content_hash(),
@@ -199,15 +190,43 @@ async def run_task(args: argparse.Namespace) -> dict[str, object]:
         repository=task.repository,
         limits=limits,
     )
-    traj = assemble_trajectory(
-        header,
-        sink.events,
-        result,
-        started_at=info.started_at,
-        ended_at=info.ended_at or datetime.now(UTC),
-        sandbox_image_id=info.sandbox_image_id,
-        sandbox_ms=info.sandbox_ms,
-    )
+    redactor = Redactor.from_environment(extra=secrets)
+    factory = DockerSandboxFactory(SandboxSpec())
+    if not args.db:
+        store: LocalArtifactStore | TrackingArtifactStore = LocalArtifactStore(out / "artifacts")
+        sink: EventSink = CollectingSink()
+        traj, result = await _run(args, provider, config, factory, resolver, store, redactor, task, bundle, limits,
+                                  header, sink)  # fmt: skip
+    else:
+        engine = engine_for(args.db_role)
+        try:
+            registry = PostgresRegistry(engine)
+            await registry.register(bundle, origin="manual")
+            await registry.register_model_config(config)
+            tracking = TrackingArtifactStore(LocalArtifactStore(artifact_root()))
+            db_store = TrajectoryStore(engine)
+            recording = out / "recordings" / f"{os.getpid()}-{datetime.now(UTC):%Y%m%dT%H%M%S%f}.jsonl"
+            recorded = provider if args.replay else RecordingProvider(provider, recording)
+            stream = db_store.sink(header, tracking)
+            store = tracking
+            traj, result = await _run(args, recorded, config, factory, resolver, tracking, redactor, task, bundle,
+                                      limits, header, stream)  # fmt: skip
+            if recording.exists():  # recorded responses, redacted like every other artifact
+                ref = tracking.put(redactor.redact_bytes(recording.read_bytes()), "application/x-ndjson")
+                traj = traj.model_copy(update={"recording_ref": ref})
+                recording.unlink()
+            await db_store.finalize(traj, tracking.records.values())
+        finally:
+            await engine.dispose()
+    if ledger is not None:
+        ledger.record(
+            kind="run-task",
+            ref=result.trajectory_id,
+            model_id=config.model_id,
+            cost_usd=result.cost_usd,
+            prompt_tokens=result.usage.prompt_tokens,
+            completion_tokens=result.usage.completion_tokens,
+        )
     traj_dir = out / "trajectories"
     traj_dir.mkdir(parents=True, exist_ok=True)
     traj_path = traj_dir / f"{traj.trajectory_id}.json"
@@ -225,6 +244,8 @@ async def run_task(args: argparse.Namespace) -> dict[str, object]:
         "wall_s": round(result.wall_ms / 1000, 2),
         "model_id": config.model_id,
     }
+    if args.db:
+        summary["stored"] = {"trajectory_id": traj.trajectory_id, "recording_ref": traj.recording_ref}
     patch = store.get(result.final_patch_ref).decode("utf-8") if result.final_patch_ref else ""
     if args.hidden_check:
         tar = resolver.tar(task.repository)
@@ -240,6 +261,95 @@ async def run_task(args: argparse.Namespace) -> dict[str, object]:
             "detail": report.detail,
         }
     return summary
+
+
+async def _run(
+    args: argparse.Namespace,
+    provider: ModelProvider,
+    config: ModelConfig,
+    factory: DockerSandboxFactory,
+    resolver: LocalRepoResolver,
+    store: LocalArtifactStore | TrackingArtifactStore | InMemoryArtifactStore,
+    redactor: Redactor,
+    task: TaskSpec,
+    bundle: HarnessBundle,
+    limits: ExecutionLimits,
+    header: TrajectoryHeader,
+    sink: EventSink,
+) -> tuple[Trajectory, RunResult]:
+    """Run the agent once and assemble its trajectory (from the sink's events)."""
+    loop = AgentLoop(provider, config, factory, resolver, store, redactor)
+    result, info = await loop.run_detailed(task, bundle, EmptyMemoryView(), limits, sink, seed=args.seed)
+    if isinstance(sink, PostgresEventSink):
+        events, started_at = list(sink.events), sink.started_at
+    elif isinstance(sink, CollectingSink):
+        events, started_at = sink.events, info.started_at
+    else:
+        raise TypeError(f"unsupported sink {type(sink).__name__}")
+    traj = assemble_trajectory(
+        header,
+        events,
+        result,
+        started_at=started_at,
+        ended_at=info.ended_at or datetime.now(UTC),
+        sandbox_image_id=info.sandbox_image_id,
+        sandbox_ms=info.sandbox_ms,
+    )
+    return traj, result
+
+
+async def replay(args: argparse.Namespace) -> dict[str, object]:
+    """Re-run a stored trajectory from its recorded model responses and compare the event sequences."""
+    engine = engine_for(args.db_role)
+    try:
+        try:
+            original = await TrajectoryStore(engine).get(args.trajectory_id)
+        except TrajectoryNotFoundError as exc:
+            raise CliError(f"trajectory {exc} not found") from exc
+        if original.outcome is None:
+            raise CliError("the trajectory is not finalized (the run did not complete)")
+        if original.recording_ref is None:
+            raise CliError("the trajectory has no recording (it was stored without one, e.g. from a replay)")
+        registry = PostgresRegistry(engine)
+        try:
+            bundle = await registry.get(original.agent_version_hash)
+            config = await registry.model_config(original.model_config_hashes[Workload.CODER])
+        except RegistryError as exc:
+            raise CliError(str(exc)) from exc
+    finally:
+        await engine.dispose()
+    task = _load_task(Path(args.tasks), original.task_id)
+    if task.repository != original.repository:
+        raise CliError(f"task {task.task_id} now points at {task.repository}, the run used {original.repository}")
+    blobs = LocalArtifactStore(artifact_root())
+    out = Path(args.out) / "replays"
+    out.mkdir(parents=True, exist_ok=True)
+    recording = out / f"{original.trajectory_id}.jsonl"
+    recording.write_bytes(blobs.get(original.recording_ref))
+    provider = ReplayProvider(recording, mode="sequential")
+    header = TrajectoryHeader(
+        task_id=original.task_id,
+        agent_version_hash=original.agent_version_hash,
+        model_config_hashes=dict(original.model_config_hashes),
+        purpose=original.purpose,
+        seed=original.seed,
+        repository=original.repository,
+        limits=original.limits,
+        repeat_idx=original.repeat_idx,
+    )
+    args.seed = original.seed
+    replayed, _ = await _run(args, provider, config, DockerSandboxFactory(SandboxSpec()),
+                             _resolver(Path(args.repos), args.repos_layout), InMemoryArtifactStore(), Redactor(()),
+                             task, bundle, original.limits, header, CollectingSink())  # fmt: skip
+    comparison = compare_replay(original, replayed)
+    recording.unlink()
+    return {
+        "trajectory_id": original.trajectory_id,
+        **comparison.as_dict(),
+        "recording_remaining": provider.remaining,
+        "request_divergences": provider.divergences,
+        "failed": 0 if comparison.identical and provider.remaining == 0 else 1,
+    }
 
 
 def _resolver(root: Path, layout: str) -> LocalRepoResolver:
@@ -366,8 +476,20 @@ def build_parser() -> argparse.ArgumentParser:
     rt.add_argument("--wall-seconds", type=int, default=900)
     rt.add_argument("--max-usd", type=float, default=0.10, help="per-run cost cap (the ledger caps the total)")
     rt.add_argument("--command-timeout", type=int, default=120)
-
+    rt.add_argument("--db", action="store_true",
+                    help="store the trajectory, its artifacts and a replayable recording in Postgres")  # fmt: skip
+    add_db_role_arg(rt)
     _add_budget_args(rt)
+
+    rp = sub.add_parser("replay", help="re-run a stored trajectory from its recording and compare the events")
+    rp.add_argument("trajectory_id")
+    rp.add_argument("--tasks", default="benchmarks/toy/tasks.yaml")
+    rp.add_argument("--repos", default="benchmarks/toy/repos")
+    rp.add_argument("--repos-layout", choices=["flat", "variants"], default="flat")
+    rp.add_argument("--out", default="var/runs")
+    add_db_role_arg(rp)
+
+    add_db_parsers(sub)
 
     cp = sub.add_parser("check-provider", help="one cheap request to verify the API key, model id and parameters")
     cp.add_argument("--model", required=True, help="ModelConfig YAML (provider='openai_compatible')")
@@ -398,9 +520,15 @@ def main(argv: Sequence[str] | None = None) -> int:
             summary = bench_build(args)
         elif args.command == "bench-validate":
             summary = asyncio.run(bench_validate(args))
+        elif args.command == "db":
+            summary = asyncio.run(db_command(args))
+        elif args.command == "trajectories":
+            summary = asyncio.run(trajectories_command(args))
+        elif args.command == "replay":
+            summary = asyncio.run(replay(args))
         else:
             summary = asyncio.run(run_task(args))
-    except (CliError, SealedIntegrityError, RepositoryError, BudgetExhaustedError) as exc:
+    except (CliError, DbCliError, SealedIntegrityError, RepositoryError, BudgetExhaustedError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     print(json.dumps(summary, indent=2))

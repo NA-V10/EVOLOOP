@@ -266,3 +266,59 @@ reaper, which is what led to ADR-014.
 * The pilot's sealed source has a single copy on this machine (see above).
 * Real models drive the loop differently from scripts: 13 of 147 (9%) of `gpt-6-luna`'s tool calls were invalid (mostly a
   missing `rationale`), all recovered. Other models may recover less well.
+
+---
+
+## Milestone 2 report (2026-12-26)
+
+**Status: all four exit criteria met; awaiting your review.** Branch `m2-storage`, not committed yet.
+
+Verified with `python scripts/check.py`: ruff, ruff format, mypy `--strict` on 81 source files, import-linter
+(4 kept, 0 broken), schema drift (32 schemas), and pytest (**583 passed, 0 skipped**, including the Docker tests and
+the new Postgres tests against `postgres:16-alpine`).
+
+| Exit criterion | Status | Evidence |
+|---|---|---|
+| Migrations go up and down cleanly | **met** | `tests/integration/test_db_migrations.py`: upgrade, downgrade to base (no schema, column, constraint, trigger, function or grant left), upgrade again to an identical catalog snapshot; Alembic `compare_metadata` finds no difference from `evoloop.db.tables`. `tests/integration/test_db_cli.py` does the same through `evoloop db`. |
+| Immutability triggers are enforced | **met** | `tests/integration/test_db_integrity.py`, run as the schema owner: `UPDATE`, `DELETE` and `TRUNCATE` fail on every immutable table; finalized trajectories cannot change or be deleted; before finalisation only end-of-run columns may change; out-of-sequence events, unregistered artifacts, events after finalisation and finalisation without `task_completed` are refused. |
+| A run produces a complete trajectory with all required fields | **met** | `test_stored_run_is_complete_and_replays_identically`: `run-task --db` on a toy task in the real sandbox stores a finalized trajectory with every header field a finished run needs, and every referenced artifact exists and matches its hash. The stored trajectory equals the JSON file written alongside it. |
+| A ReplayProvider re-run of a stored trajectory reproduces an identical event sequence | **met** | Same test: `evoloop replay <id>` re-runs from the stored recording in a fresh sandbox; every event matches on everything except timing and raw-output fields (ADR-021), and the recording is fully consumed. Also run by hand against the development database through the learner login: 29 of 29 events identical. |
+
+**Delivered.**
+* **Database:** `docker-compose.yml` (Postgres 16 on 127.0.0.1 only, password from `.env`); `evoloop.db` (settings,
+  engine, tables, migration `0001_m2`, programmatic migration runner). Schemas `core`, `sealed` and `audit`;
+  immutability and integrity triggers; roles `evoloop_learner` and `evoloop_eval` with grants (ADR-020).
+* **Trajectory collector:** `evoloop.trajectory.store`: a streaming Postgres sink, two-phase finalisation with an
+  exact round-trip check, artifact registration, `get`/`events`/`list` with cursor pagination; listing needs explicit
+  purposes. `evoloop.trajectory.replay`: the replay comparison.
+* **Registry:** `evoloop.registry.store.PostgresRegistry`: content-addressed versions, lineage, model configs,
+  agents, active pointers with audited moves, rollback.
+* **CLI:** `run-task --db`, `replay`, `trajectories list|show`, `db upgrade|downgrade|current|roles`.
+* **Contracts:** `Trajectory.recording_ref`; `AgentRegistry` is async.
+
+**Access separation, checked through the real logins** on the development database: the learner is denied on
+`sealed` and on reading `audit`, and reads and writes `core`; the eval role reads `sealed` and `core` and cannot read
+`audit`. The tests check the same through assumed roles, for every sealed table.
+
+**Sensitivity check.** Nine defences were removed one at a time from the migration (ADR-020 lists them); each
+time a test failed. Adding a stray column to the table definitions made the schema-match test fail.
+
+**Found while testing:** assuming a role with `SET ROLE` is undone by the next rollback, so privilege tests after
+the first denied query were silently running as the owner. Fixed by using the `role` startup parameter, with a
+regression test.
+
+**Not done / known limitations:**
+* The evaluation plane does not produce sealed runs yet (M6); the sealed tables are exercised by tests only.
+* Benchmark, task, memory-snapshot and experiment tables are deferred (ADR-020), so `task_id`, `memory_snapshot_id`
+  and `experiment_id` have no foreign keys yet. The `jobs` queue table (ADR-006) is not created yet.
+* The 12 M1 pilot trajectories remain JSON files; they have no recordings, so they cannot be replayed.
+* Blobs live on disk under `EVOLOOP_ARTIFACT_ROOT` (default `var/artifacts`) and only their index is in Postgres.
+  Moving or deleting that directory breaks replays; there is no garbage collection.
+* The HTTP retrieval API is M9; M2 provides the Python API and the CLI.
+* There is still no CI.
+
+**Risks before M3:**
+* The development database and artifacts exist on this machine only, as does the sealed pilot source: back up the
+  `evoloop-pg` Docker volume, `var/artifacts` and `benchmarks/sealed/` privately.
+* M3 adds Qdrant: more memory on a host already running Docker Desktop, Postgres and sandboxes (R2).
+

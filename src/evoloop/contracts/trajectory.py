@@ -52,6 +52,8 @@ class Trajectory(Contract):
     outcome: RunOutcome | None = None
     visible_tests: TestSummary | None = None
     final_patch_ref: ArtifactRef | None = None
+    recording_ref: ArtifactRef | None = None
+    """Recorded model responses (JSONL, redacted) that let ``evoloop replay`` re-run this trajectory (ADR-016)."""
     usage: Usage = Usage()
     cost_usd: NonNegFloat = 0.0
     wall_ms: NonNegFloat = 0.0

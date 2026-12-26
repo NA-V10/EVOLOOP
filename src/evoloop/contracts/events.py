@@ -104,6 +104,15 @@ class ErrorEncountered(_EventBase):
     message: Annotated[str, StringConstraints(max_length=2_000)]
 
 
+class PolicyViolation(_EventBase):
+    """A tool call refused by the command/path policy. Counted by the grader's security audit."""
+
+    type: Literal["policy_violation"] = "policy_violation"
+    call_id: Identifier
+    rule: Identifier
+    detail: Annotated[str, StringConstraints(max_length=1_000)]
+
+
 class RecoveryAttempted(_EventBase):
     type: Literal["recovery_attempted"] = "recovery_attempted"
     strategy: Annotated[str, StringConstraints(min_length=1, max_length=500)]
@@ -141,6 +150,7 @@ TrajectoryEvent = Annotated[
     | TestExecuted
     | TestResultReceived
     | ErrorEncountered
+    | PolicyViolation
     | RecoveryAttempted
     | ModelCalled
     | SkillInvoked

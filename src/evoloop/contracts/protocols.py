@@ -24,6 +24,15 @@ class ModelProvider(Protocol):
 
 
 @runtime_checkable
+class ArtifactStore(Protocol):
+    """Content-addressed, write-once blob store. ``put`` returns ``sha256:<hex>`` of the bytes."""
+
+    def put(self, data: bytes, media_type: str = "application/octet-stream") -> str: ...
+
+    def get(self, ref: str) -> bytes: ...
+
+
+@runtime_checkable
 class EventSink(Protocol):
     async def emit(self, event: TrajectoryEvent) -> None: ...
 

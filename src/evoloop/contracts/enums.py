@@ -29,6 +29,8 @@ class RunPurpose(StrEnum):
     SKILL_TRIAL = "skill_trial"
     SELECTION_EVAL = "selection_eval"
     TEST_EVAL = "test_eval"
+    PILOT = "pilot"
+    """Runtime smoke tests and budget pilots (``evoloop run-task``). Never consumed by learning or evaluation."""
 
 
 class RunOutcome(StrEnum):

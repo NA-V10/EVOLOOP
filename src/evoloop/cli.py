@@ -1,0 +1,411 @@
+"""Command-line entry point.
+
+* ``evoloop run-task`` runs one task once in the Docker sandbox and writes a trajectory. With ``--sealed`` it also
+  grades the final patch against the task's sealed bundle (pilot grader).
+* ``evoloop bench-build`` builds a benchmark (public specs and base trees, sealed bundles and lock) from its sealed
+  source; ``evoloop bench-validate`` checks every task in the sandbox (research-methodology section 4).
+
+``run-task`` details:
+
+It is the M1 tool for the budget pilot (measured tokens and cost per run with a real provider) and for smoke tests.
+It does not evaluate or learn anything. A run's visible-test result is reported only as what the agent saw; the
+optional ``--hidden-check`` is a toy-task convenience for runtime testing, not a sealed evaluation (benchmark checks
+live in the sealed store and are run only by the evaluation engine; ``--sealed`` uses that store's pilot grader).
+
+API keys are read from the environment variable named by ``--api-key-env``, never from arguments or files, and the
+key is registered with the redactor so it cannot appear in the trajectory.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import os
+import sys
+from collections.abc import Sequence
+from datetime import UTC, datetime
+from pathlib import Path
+from urllib.parse import urlsplit
+
+import yaml
+
+from evoloop.contracts.enums import RunPurpose, Workload
+from evoloop.contracts.harness import HarnessBundle
+from evoloop.contracts.model import ChatMessage, ChatRequest, ModelConfig, ToolSchema
+from evoloop.contracts.protocols import ModelProvider
+from evoloop.contracts.sandbox import SandboxSpec
+from evoloop.contracts.task import ExecutionLimits, TaskSpec
+from evoloop.evaluation.sealed.authoring import AuthoringError, build
+from evoloop.evaluation.sealed.grading import SealedBundle, SealedIntegrityError, grade_patch, load_lock
+from evoloop.evaluation.sealed.validation import validate_task
+from evoloop.experiments.catalog import load_yaml_contract
+from evoloop.runtime.loop import AgentLoop
+from evoloop.runtime.memory_view import EmptyMemoryView
+from evoloop.runtime.providers.errors import ProviderError
+from evoloop.runtime.providers.fake import FakeProvider, FakeScript
+from evoloop.runtime.providers.openai_compat import OpenAICompatibleProvider
+from evoloop.runtime.providers.replay import RecordingProvider, ReplayProvider
+from evoloop.runtime.redaction import Redactor
+from evoloop.runtime.repos import LocalRepoResolver, RepositoryError
+from evoloop.runtime.sandbox.base import HARNESS_GIT
+from evoloop.runtime.sandbox.docker import DockerSandboxFactory
+from evoloop.runtime.spend import BudgetExhaustedError, SpendLedger
+from evoloop.trajectory.artifacts import LocalArtifactStore
+from evoloop.trajectory.sinks import CollectingSink, TrajectoryHeader, assemble_trajectory
+
+
+class CliError(Exception):
+    pass
+
+
+def _load_task(tasks_file: Path, task_id: str) -> TaskSpec:
+    data = yaml.safe_load(tasks_file.read_text(encoding="utf-8"))
+    for raw in data.get("tasks", []):
+        if raw.get("task_id") == task_id:
+            return TaskSpec.model_validate(raw)
+    raise CliError(f"task {task_id!r} not found in {tasks_file}")
+
+
+def _provider(args: argparse.Namespace, config: ModelConfig) -> tuple[ModelProvider, tuple[str, ...]]:
+    secrets: tuple[str, ...] = ()
+    inner: ModelProvider
+    if getattr(args, "replay", None):
+        inner = ReplayProvider(Path(args.replay), mode="sequential")
+    elif config.provider == "fake":
+        if not getattr(args, "fake_script", None):
+            raise CliError("a provider='fake' model config needs --fake-script")
+        inner = FakeProvider(load_yaml_contract(Path(args.fake_script), FakeScript), config)
+    elif config.provider == "openai_compatible":
+        key = None
+        key_env = args.api_key_env
+        if key_env is None and urlsplit(config.base_url).hostname == "api.openai.com":
+            key_env = "OPENAI_API_KEY"  # the official endpoint always needs one; local endpoints may not
+        if key_env:
+            key = os.environ.get(key_env)
+            if not key:
+                raise CliError(f"environment variable {key_env} is not set (put it in .env)")
+            secrets = (key,)
+        inner = OpenAICompatibleProvider(config, key)
+    else:
+        raise CliError(f"unsupported provider {config.provider!r}")
+    if getattr(args, "record", None):
+        inner = RecordingProvider(inner, Path(args.record))
+    return inner, secrets
+
+
+async def _hidden_check(factory: DockerSandboxFactory, repo_tar: bytes, patch: str, check: Path) -> bool:
+    sb = await factory.create(repo_tar, "hidden-check")
+    try:
+        if patch:
+            applied = await sb.exec((*HARNESS_GIT, "apply", "--index", "-"), timeout_s=60, stdin=patch.encode())
+            if applied.exit_code != 0:
+                return False
+        await sb.write_text("hidden_check.py", check.read_text(encoding="utf-8"))
+        res = await sb.exec(
+            ("python", "-m", "pytest", "-q", "-p", "no:cacheprovider", "hidden_check.py"), timeout_s=300
+        )
+        return res.exit_code == 0
+    finally:
+        await sb.close()
+
+
+RUN_OVERSHOOT_USD = 0.01
+"""Slack over --max-usd for the ledger check: the per-run guard stops a run after the call that crosses its limit."""
+
+
+def load_env_file(path: Path) -> list[str]:
+    """Set KEY=VALUE pairs from ``path`` into the environment (existing variables win). Returns the names set.
+
+    Values are never printed or logged. Empty values are skipped, so a placeholder line does nothing.
+    """
+    if not path.is_file():
+        return []
+    names: list[str] = []
+    for raw in path.read_text(encoding="utf-8-sig").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.removeprefix("export ").partition("=")
+        key, value = key.strip(), value.strip()
+        if value[:1] in ("'", '"') and value[-1:] == value[:1] and len(value) >= 2:
+            value = value[1:-1]
+        else:
+            value = value.split(" #", 1)[0].strip()  # unquoted: drop an inline comment
+        if key and value and key not in os.environ:
+            os.environ[key] = value
+            names.append(key)
+    return names
+
+
+def _ledger(args: argparse.Namespace, config: ModelConfig) -> SpendLedger | None:
+    """The spend ledger for runs that cost real money (a real provider, not a replay)."""
+    if config.provider != "openai_compatible" or getattr(args, "replay", None):
+        return None
+    raw = args.budget_usd if args.budget_usd is not None else os.environ.get("EVOLOOP_BUDGET_USD")
+    if raw is None:
+        raise CliError("real-provider runs need a budget: set EVOLOOP_BUDGET_USD in .env or pass --budget-usd")
+    try:
+        budget = float(raw)
+    except ValueError:
+        raise CliError(f"budget is not a number: {raw!r}") from None
+    return SpendLedger(Path(args.ledger), budget)
+
+
+async def run_task(args: argparse.Namespace) -> dict[str, object]:
+    task = _load_task(Path(args.tasks), args.task)
+    config = load_yaml_contract(Path(args.model), ModelConfig)
+    if config.workload is not Workload.CODER:
+        raise CliError("--model must be a coder model config")
+    bundle = load_yaml_contract(Path(args.harness), HarnessBundle)
+    limits = ExecutionLimits(
+        max_steps=args.max_steps,
+        max_tokens=args.max_tokens,
+        wall_seconds=args.wall_seconds,
+        max_usd=args.max_usd,
+        command_timeout_seconds=args.command_timeout,
+    )
+    resolver = _resolver(Path(args.repos), args.repos_layout)
+    sealed_bundle: SealedBundle | None = None
+    if args.sealed:  # verify the bundle against the lock before spending anything on a run
+        lock = load_lock(Path(args.lock) if args.lock else Path(args.tasks).parent / "sealed.lock.json")
+        sealed_bundle = SealedBundle.load(Path(args.sealed), task.task_id, lock)
+    provider, secrets = _provider(args, config)  # key check first; no request is sent until the loop runs
+    ledger = _ledger(args, config)
+    if ledger is not None:
+        ledger.ensure_room(args.max_usd + RUN_OVERSHOOT_USD)
+    out = Path(args.out)
+    store = LocalArtifactStore(out / "artifacts")
+    factory = DockerSandboxFactory(SandboxSpec())
+    redactor = Redactor.from_environment(extra=secrets)
+    loop = AgentLoop(provider, config, factory, resolver, store, redactor)
+    sink = CollectingSink()
+    result, info = await loop.run_detailed(task, bundle, EmptyMemoryView(), limits, sink, seed=args.seed)
+    if ledger is not None:
+        ledger.record(
+            kind="run-task",
+            ref=result.trajectory_id,
+            model_id=config.model_id,
+            cost_usd=result.cost_usd,
+            prompt_tokens=result.usage.prompt_tokens,
+            completion_tokens=result.usage.completion_tokens,
+        )
+    header = TrajectoryHeader(
+        task_id=task.task_id,
+        agent_version_hash=bundle.content_hash(),
+        model_config_hashes={Workload.CODER: config.content_hash()},
+        purpose=RunPurpose.PILOT,
+        seed=args.seed,
+        repository=task.repository,
+        limits=limits,
+    )
+    traj = assemble_trajectory(
+        header,
+        sink.events,
+        result,
+        started_at=info.started_at,
+        ended_at=info.ended_at or datetime.now(UTC),
+        sandbox_image_id=info.sandbox_image_id,
+        sandbox_ms=info.sandbox_ms,
+    )
+    traj_dir = out / "trajectories"
+    traj_dir.mkdir(parents=True, exist_ok=True)
+    traj_path = traj_dir / f"{traj.trajectory_id}.json"
+    traj_path.write_text(traj.model_dump_json(indent=2), encoding="utf-8")
+    summary: dict[str, object] = {
+        "trajectory": str(traj_path),
+        "task_id": task.task_id,
+        "outcome": result.outcome.value,
+        "visible_tests_passed": traj.visible_tests.all_passed if traj.visible_tests else None,
+        "steps": sum(1 for e in traj.events if e.type == "tool_invoked"),
+        "prompt_tokens": result.usage.prompt_tokens,
+        "completion_tokens": result.usage.completion_tokens,
+        "cached_tokens": result.usage.cached_tokens,
+        "cost_usd": result.cost_usd,
+        "wall_s": round(result.wall_ms / 1000, 2),
+        "model_id": config.model_id,
+    }
+    patch = store.get(result.final_patch_ref).decode("utf-8") if result.final_patch_ref else ""
+    if args.hidden_check:
+        tar = resolver.tar(task.repository)
+        summary["hidden_check_passed"] = await _hidden_check(factory, tar, patch, Path(args.hidden_check))
+    if sealed_bundle is not None:
+        report = await grade_patch(factory, resolver.tar(task.repository), sealed_bundle, patch)
+        summary["grade"] = {
+            "passed": report.passed,
+            "applied": report.applied,
+            "hidden": report.hidden.model_dump() if report.hidden else None,
+            "regression": report.regression.model_dump() if report.regression else None,
+            "reverted": list(report.reverted),
+            "detail": report.detail,
+        }
+    return summary
+
+
+def _resolver(root: Path, layout: str) -> LocalRepoResolver:
+    if not root.is_dir():
+        raise CliError(f"repository directory not found: {root}")
+    if layout == "variants":
+        return LocalRepoResolver.from_variants(root)
+    return LocalRepoResolver({p.name: p for p in root.iterdir() if p.is_dir()})
+
+
+def _load_specs(tasks_file: Path) -> list[TaskSpec]:
+    data = yaml.safe_load(tasks_file.read_text(encoding="utf-8"))
+    return [TaskSpec.model_validate(raw) for raw in data.get("tasks", [])]
+
+
+def bench_build(args: argparse.Namespace) -> dict[str, object]:
+    try:
+        manifest = build(Path(args.source), Path(args.public), Path(args.sealed), name=args.name, version=args.version)
+    except AuthoringError as exc:
+        raise CliError(str(exc)) from exc
+    return {"benchmark": manifest.name, "version": manifest.version, "tasks": len(manifest.tasks),
+            "manifest_hash": manifest.content_hash()}  # fmt: skip
+
+
+async def bench_validate(args: argparse.Namespace) -> dict[str, object]:
+    public, sealed = Path(args.public), Path(args.sealed)
+    specs = _load_specs(public / "tasks.yaml")
+    if args.task:
+        specs = [s for s in specs if s.task_id in set(args.task)]
+    lock = load_lock(public / "sealed.lock.json")
+    resolver = LocalRepoResolver.from_variants(public / "repos")
+    factory = DockerSandboxFactory(SandboxSpec())
+    results: dict[str, object] = {}
+    for spec in specs:
+        v = await validate_task(factory, resolver, spec, SealedBundle.load(sealed, spec.task_id, lock))
+        results[spec.task_id] = "ok" if v.ok else list(v.problems)
+        print(f"{'ok ' if v.ok else 'BAD'} {spec.task_id}", file=sys.stderr, flush=True)
+    return {"validated": len(specs), "failed": sum(1 for r in results.values() if r != "ok"), "tasks": results}
+
+
+async def check_provider(args: argparse.Namespace) -> dict[str, object]:
+    """One tiny tool-calling request: verifies the key, the model id and the request parameters cheaply."""
+    config = load_yaml_contract(Path(args.model), ModelConfig)
+    if config.provider != "openai_compatible":
+        raise CliError("check-provider needs a provider='openai_compatible' model config")
+    provider, _ = _provider(args, config)  # key check first; nothing is sent before the budget check
+    ledger = _ledger(args, config)
+    worst = config.max_output_tokens * config.pricing.usd_per_mtok_completion / 1e6 + 0.001
+    if ledger is not None:
+        ledger.ensure_room(worst)
+    request = ChatRequest(
+        workload=config.workload,
+        model_config_hash=config.content_hash(),
+        messages=(
+            ChatMessage(role="system", content="You are a connectivity check. Always answer by calling the tool."),
+            ChatMessage(role="user", content="Call the `ping` tool with message set to 'ok'."),
+        ),
+        tools=(
+            ToolSchema(
+                name="ping",
+                description="Reply to the connectivity check.",
+                parameters={
+                    "type": "object",
+                    "properties": {"message": {"type": "string"}},
+                    "required": ["message"],
+                    "additionalProperties": False,
+                },
+            ),
+        ),
+    )
+    try:
+        response = await provider.complete(request)
+    except ProviderError as exc:
+        raise CliError(f"provider check failed: {exc}") from exc
+    if ledger is not None:
+        ledger.record(
+            kind="check-provider",
+            ref="ping",
+            model_id=config.model_id,
+            cost_usd=response.cost_usd,
+            prompt_tokens=response.usage.prompt_tokens,
+            completion_tokens=response.usage.completion_tokens,
+        )
+    calls = [{"name": c.name, "arguments": c.arguments} for c in response.tool_calls]
+    return {
+        "ok": bool(calls) and calls[0]["name"] == "ping" and calls[0]["arguments"] is not None,
+        "model_id_reported": response.model_id_reported,
+        "finish_reason": response.finish_reason,
+        "tool_calls": calls,
+        "usage": response.usage.model_dump(),
+        "cost_usd": response.cost_usd,
+        "latency_ms": round(response.latency_ms),
+        "budget_remaining_usd": None if ledger is None else round(ledger.remaining(), 6),
+    }
+
+
+def _add_budget_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--budget-usd", help="total real-provider budget (default: EVOLOOP_BUDGET_USD from .env)")
+    parser.add_argument("--ledger", default="var/spend/ledger.jsonl", help="append-only spend ledger")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="evoloop")
+    sub = parser.add_subparsers(dest="command", required=True)
+    rt = sub.add_parser("run-task", help="run one task once in the sandbox and write its trajectory")
+    rt.add_argument("--task", required=True, help="task_id")
+    rt.add_argument("--tasks", default="benchmarks/toy/tasks.yaml", help="YAML file with a 'tasks' list")
+    rt.add_argument("--repos", default="benchmarks/toy/repos", help="directory of task repositories")
+    rt.add_argument("--repos-layout", choices=["flat", "variants"], default="flat",
+                    help="flat: <repos>/<repo>/; variants: <repos>/<repo>/<task>/ (EvoBench)")  # fmt: skip
+    rt.add_argument("--model", required=True, help="coder ModelConfig YAML")
+    rt.add_argument("--harness", default="configs/harness/v0.yaml")
+    rt.add_argument("--api-key-env", help="env var holding the API key (default OPENAI_API_KEY for api.openai.com)")
+    rt.add_argument("--fake-script", help="FakeScript YAML (provider='fake' only)")
+    rt.add_argument("--record", help="append model responses to this JSONL file")
+    rt.add_argument("--replay", help="serve model responses from this JSONL recording (sequential)")
+    rt.add_argument("--hidden-check", help="toy only: pytest file run against the patch in a fresh sandbox")
+    rt.add_argument("--sealed", help="sealed bundle directory: grade the final patch with the pilot grader")
+    rt.add_argument("--lock", help="sealed.lock.json (default: next to --tasks)")
+    rt.add_argument("--out", default="var/runs")
+    rt.add_argument("--seed", type=int, default=0)
+    rt.add_argument("--max-steps", type=int, default=40)
+    rt.add_argument("--max-tokens", type=int, default=400_000)
+    rt.add_argument("--wall-seconds", type=int, default=900)
+    rt.add_argument("--max-usd", type=float, default=0.10, help="per-run cost cap (the ledger caps the total)")
+    rt.add_argument("--command-timeout", type=int, default=120)
+
+    _add_budget_args(rt)
+
+    cp = sub.add_parser("check-provider", help="one cheap request to verify the API key, model id and parameters")
+    cp.add_argument("--model", required=True, help="ModelConfig YAML (provider='openai_compatible')")
+    cp.add_argument("--api-key-env", default="OPENAI_API_KEY")
+    _add_budget_args(cp)
+
+    bb = sub.add_parser("bench-build", help="build a benchmark from its sealed source")
+    bb.add_argument("--source", default="benchmarks/sealed/evobench-pilot/source")
+    bb.add_argument("--public", default="benchmarks/evobench-pilot")
+    bb.add_argument("--sealed", default="benchmarks/sealed/evobench-pilot/build")
+    bb.add_argument("--name", default="evobench-pilot")
+    bb.add_argument("--version", default="0.1.0")
+
+    bv = sub.add_parser("bench-validate", help="validate every task of a built benchmark in the sandbox")
+    bv.add_argument("--public", default="benchmarks/evobench-pilot")
+    bv.add_argument("--sealed", default="benchmarks/sealed/evobench-pilot/build")
+    bv.add_argument("--task", action="append", help="only this task (repeatable)")
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    load_env_file(Path(os.environ.get("EVOLOOP_ENV_FILE", ".env")))
+    args = build_parser().parse_args(argv)
+    try:
+        if args.command == "check-provider":
+            summary = asyncio.run(check_provider(args))
+        elif args.command == "bench-build":
+            summary = bench_build(args)
+        elif args.command == "bench-validate":
+            summary = asyncio.run(bench_validate(args))
+        else:
+            summary = asyncio.run(run_task(args))
+    except (CliError, SealedIntegrityError, RepositoryError, BudgetExhaustedError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(summary, indent=2))
+    return 1 if summary.get("failed") else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

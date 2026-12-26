@@ -98,6 +98,8 @@ class RetrievedItem(Contract):
     version: PosInt
     memory_type: MemoryType
     score: Probability
+    text: Annotated[str, StringConstraints(max_length=4_000)] = ""
+    """Rendered content injected into the agent context."""
 
 
 class RetrievalResult(Contract):

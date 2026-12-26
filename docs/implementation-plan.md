@@ -114,3 +114,155 @@ reward-issuer guard, and the fairness checker ignoring `limits`. All files were 
   be running.
 * Windows host: shell tooling quirks were seen (PowerShell 5.1 writes UTF-8 with a BOM). Repo files are written via
   Python/uv with LF endings. CI should run on Linux.
+
+---
+
+## Milestone 1 report (2026-12-26)
+
+**Status: all four exit criteria met; awaiting your review.** Decision 1 was made on 2026-12-26: OpenAI
+`gpt-6-luna` with a ₹100 budget (about $0.90 after GST). The real-provider pilot ran the same day (below). The
+earlier status (both real-provider criteria blocked) is superseded.
+
+Verified with `python scripts/check.py` after the EvoBench pilot was added: ruff, ruff format, mypy `--strict` on
+67 source files, import-linter (4 kept, 0 broken), schema drift (32 schemas), and pytest (**550 passed**, including 38
+Docker-marked tests against image `evoloop/agent-sandbox:1`, `sha256:4b36ed52…6ff3df`). With no engine reachable, all 38
+Docker tests skip cleanly and the 4 non-Docker integration tests pass. The
+runtime work was committed as `a5b2f85` and the pilot in a separate commit.
+
+| Exit criterion | Status | Evidence |
+|---|---|---|
+| Fake-provider agent solves 3 scripted toy tasks end-to-end in the sandbox | **met** | `tests/integration/test_toy_end_to_end.py`. For each of `toy-ranges`, `toy-textstats` and `toy-inventory`: the run finishes, visible tests fail before the fix and pass after, and the extracted patch, applied to a *fresh* sandbox, makes the hidden check pass. The hidden check is also shown to fail on the unpatched repo. |
+| A real-provider agent solves at least one EvoBench pilot task | **met** | `gpt-6-luna` passed the sealed grader on 10 of 12 pilot tasks, one run each (real-provider pilot, below). |
+| Sandbox safety tests pass | **met** | `tests/safety/` (15 tests): network unreachable (loopback only), rootfs read-only (mount table checked), uid 10001 with zero capabilities and `NoNewPrivs`, no host env or canary secret in the container, hard timeout kill (SIGTERM ignored), fork bomb contained *and* the sandbox recovered, memory bomb killed with the sandbox surviving, detached daemons reaped, stdout and stderr capped, workspace size capped, containers removed. Agent-loop tests: step budget stops an unbounded agent, a long command is killed at the command timeout, shells and wrappers are blocked and never executed, and a secret the agent writes, prints and puts in its summary is redacted from every event and artifact. Path escapes (`..`, absolute paths, planted symlinks) and writes into `.git` are refused. |
+| Measured tokens/run and $/run from 10 pilot runs | **met** (12 runs) | Mean 44.4k prompt tokens (83% cached), 1.3k completion tokens, $0.00175 per run at the config's unverified prices (below). |
+
+**EvoBench pilot** (`benchmarks/evobench-pilot/`, ADR-018).
+* **Tasks:** 12 tasks over 3 pure-Python repositories written for this project: `ledger`, `minicron` and `kvstore`.
+  * Families: 4 bugfix, 3 feature, 2 testfix, 2 typefix (mypy strict and ruff), 1 refactor. The refactor family
+    occurs in one repository only, so a family-held-out split is possible (tested).
+  * Difficulty, as judged by the author: 4 easy, 5 medium, 3 hard.
+* **Validation:** `evoloop bench-validate` passes all 12 tasks in the sandbox. For each task:
+  * the hidden tests fail on the base;
+  * the visible suite passes on the base, except for the two `testfix` tasks, where it fails by design;
+  * the reference patch passes the hidden and visible suites without touching grader-protected paths.
+  * Run history: the last full run, through the CLI, passed 12/12. An earlier run had one failure: a Docker exec
+    error under host load was graded as a failed task. It passed when re-run alone, and led to the grader's
+    retry-then-probe handling of environment faults.
+* **Pilot grader:** see ADR-018 for the defences and the evidence for each. The hostile-patch tests are in
+  `tests/integration/test_grading.py`.
+* **Not done:**
+  * Calibration (three B0 runs per task): only one run per task so far (real-provider pilot above).
+  * Difficulty labels are the author's judgement until calibrated.
+  * Tasks were drafted by Claude Opus 5.5, so same-family bias applies if the pilot model is a Claude model
+    (research-methodology section 9).
+* **Burned for reporting:** pilot tasks and their repositories must never appear in a reported EvoBench split.
+* **Back up the source:** the sealed source (`benchmarks/sealed/evobench-pilot/source/`) exists only on this
+  machine. It is gitignored by design, and **must be backed up privately**; without it the pilot can be neither
+  rebuilt nor graded.
+
+**Real-provider pilot** (2026-12-26). Model config `configs/models/openai-gpt-6-luna-coder.yaml`: temperature 0,
+`reasoning_effort: none`, seed 0, default harness. One run per pilot task, `--max-usd 0.05`, purpose `pilot`.
+
+| Task | Graded | Steps | Prompt tok (cached) | Completion tok | $ |
+|---|---|---|---|---|---|
+| kvstore-ttl-boundary | pass | 11 | 32,793 (23,938) | 600 | 0.00142 |
+| kvstore-nested-transactions | pass | 15 | 94,957 (84,672) | 2,109 | 0.00293 |
+| kvstore-lru-recency | pass | 10 | 21,467 (15,244) | 586 | 0.00107 |
+| kvstore-lint-clean | pass | 17 | 61,903 (53,155) | 1,114 | 0.00196 |
+| ledger-allocate-remainder | **fail** (1 hidden test) | 8 | 15,643 (10,730) | 558 | 0.00088 |
+| ledger-statement | pass | 14 | 55,370 (48,100) | 1,550 | 0.00198 |
+| ledger-csv-quoting | pass | 11 | 22,586 (17,138) | 1,104 | 0.00127 |
+| ledger-strict-typing | pass | 20 | 38,709 (29,518) | 1,182 | 0.00181 |
+| minicron-stepped-ranges | pass | 10 | 22,573 (16,250) | 559 | 0.00107 |
+| minicron-names | pass | 18 | 90,169 (81,865) | 2,485 | 0.00289 |
+| minicron-extract-fields | pass | 14 | 49,035 (40,640) | 2,749 | 0.00262 |
+| minicron-day-or-weekday | **fail** (1 hidden test) | 10 | 27,835 (22,365) | 689 | 0.00112 |
+
+* **Totals:** 12 runs, $0.0210 recorded in the spend ledger (plus $0.00002 for `check-provider`), 158 steps,
+  median wall time 36 s per run. Every run ended `finished` with its visible tests passing.
+* **Costs are estimates.** They are computed from the config's prices ($0.10 / $0.50 / $0.01 per million prompt /
+  completion / cached tokens), which come from third-party listings and are **unverified**. Compare them with the
+  OpenAI usage page before relying on them.
+* **Failures:** in both failed tasks the agent made a plausible fix that passed the visible suite but missed one
+  hidden edge case. The grader distinguished them as intended.
+* **Grader:** in `minicron-names` the agent edited `tests/test_cron.py`; the grader reverted it before grading
+  (protected path), and the task still passed.
+* **Loop behaviour:** 12 of 147 tool calls omitted the required `rationale` and one passed an unknown argument. Each
+  was rejected with an error message and the model recovered on the next step. No policy violations, no
+  `agent_error` or `env_error` outcomes. The largest run used 20 steps (limit 40) and 95k prompt tokens (limit 200k),
+  so `LoopSettings` and the example limits need no tuning for this model.
+* **Problems found and fixed during the pilot:**
+  * `gpt-6-luna` rejects function tools at its default reasoning effort in Chat Completions (HTTP 400).
+    `ModelConfig.reasoning_effort` was added and set to `none`.
+  * The official endpoint needs `max_completion_tokens` instead of `max_tokens`, and `temperature` is now optional.
+  * `run-task` sent no API key unless `--api-key-env` was given. It now defaults to `OPENAI_API_KEY` for
+    `api.openai.com` (tested). The failed attempt was rejected with HTTP 401 and cost nothing.
+* **Budget (R1):** the spend ledger (ADR-019) caps total real-provider spend at `EVOLOOP_BUDGET_USD` (0.90). With
+  $0.879 left, about 500 more pilot-sized runs fit. M8's plan of 1,000 to 3,000 coder runs, plus analyzer, improver
+  and meta-worker calls, does not fit; at this model's price the coder runs alone would be roughly $2 to $5, but
+  EvoBench v1 tasks are meant to be harder and longer. Re-estimate R1 from these numbers before M8.
+
+**Sensitivity check.** One hardening flag at a time was removed from the container (`--network none`;
+`--read-only`; `--cap-drop`/`no-new-privileges`/`--user`), or a host secret was injected into its environment. The
+matching safety test failed in all 4 cases. The first version of the read-only test missed its mutant, because
+writes fail anyway for a non-root user; it now asserts the mount table. The fork-bomb test failed against the original
+reaper, which is what led to ADR-014.
+
+**Delivered.**
+* **Sandbox:** `runtime/sandbox/` (Docker sandbox, in-container file helper, PID-1 supervisor) and
+  `sandbox/images/agent/Dockerfile`.
+* **Agent runtime:** command policy, redaction, `BudgetGuard`, deterministic repo tar and digest verification, 11
+  tools with a required rationale, and the agent loop state machine with phase budgets, verify-before-finish gating
+  and reflection on failed tests.
+* **Providers:** OpenAI-compatible (retries, usage including cached and reasoning tokens, reasoning content
+  discarded), Recording, and Replay in strict and sequential modes.
+* **Trajectories:** local and in-memory artifact stores, a collecting sink, and trajectory assembly.
+* **Toy tasks:** three toy repos with hidden checks.
+* **CLI:** `evoloop run-task`. It runs one task in the sandbox with a fake, real or replayed provider, optionally
+  records model responses, and writes the trajectory and artifacts under `--out`. API keys come only from the
+  environment (`--api-key-env`, default `OPENAI_API_KEY` for `api.openai.com`), which the CLI fills from a gitignored
+  `.env` (template: `.env.example`); keys are redacted. `evoloop check-provider` sends one tool-calling request to
+  verify a key and model cheaply. Real-provider spend is capped by the ledger (ADR-019). Examples:
+  `configs/models/examples/openai-compatible-coder.example.yaml`, `configs/models/openai-gpt-6-luna-coder.yaml`.
+
+**Design changes (ADRs 014–019):**
+* ADR-014: the PID-1 supervisor resets the sandbox, triggered from outside the container. The fork-bomb test found
+  the earlier exec-based reaper silently failing.
+* ADR-015: the tool protocol.
+* ADR-016: strict and sequential replay. Strict replay cannot reproduce real-sandbox runs, because pytest timings
+  change tool output.
+* ADR-017: `RunPurpose.PILOT`.
+* ADR-018: benchmarks are built from a sealed source. Only the specs, the manifest and a sha256 lock are committed.
+  The pilot grader is hardened against hostile patches.
+* ADR-019: an append-only spend ledger caps total real-provider spend.
+
+**Contract changes:**
+* `ChatMessage.tool_calls`, with a validator for tool messages.
+* `PolicyViolation` event.
+* `SandboxSpec`, which `ExperimentConfig.sandbox` now uses.
+* `RetrievedItem.text`, `Trajectory.sandbox_image_id`, and the `ArtifactStore` protocol.
+* `ModelConfig.temperature` may be `null` (not sent), and `ModelConfig.reasoning_effort` was added. Every model
+  config's hash changed, so the example experiment configs were re-pinned; the models' behaviour is unchanged.
+
+**Known limitations:**
+* Token counts from the fake provider are byte/4 estimates, not a tokenizer. A 5-step toy run uses about 3.4k prompt
+  tokens with them, which says nothing about real cost.
+* Docker mounts the tmpfs workspace `noexec`. Agent code runs through `python -m …`, but `./script` will not run. This
+  is acceptable for EvoBench (Python-only); revisit if tasks need executables.
+* The supervisor runs as the agent's uid, so agent code can kill it. That only destroys its own sandbox (`env_error`).
+* Docker-backed tests take about 4 minutes on this host (i3, Docker Desktop). There is still no CI.
+* Trajectories are written as JSON files. Persistence is M2.
+* Pilot grader: code under test runs inside the test process and could tamper with it from within. It also uses the
+  agent image rather than a separate grader image. Both are deferred to M6 (ADR-018).
+* `LocalRepoResolver` now accepts several base trees per repository and selects one by digest
+  (`from_variants`). CLI layout flag: `--repos-layout variants`.
+
+**Risks before finishing M1 and starting M2:**
+* R1 (budget): ₹100 covers M1 and small M2–M4 pilots, not M8 (see the real-provider pilot above).
+* Ceiling effect: `gpt-6-luna` solved 10 of 12 pilot tasks on its first try. Tasks this easy leave little room to
+  measure improvement; EvoBench v1 needs harder tasks, which calibration in M6 should confirm.
+* The pilot used one OpenAI model only. Same-family bias does not apply (tasks were drafted by a Claude model), but
+  results say nothing yet about other providers.
+* The pilot's sealed source has a single copy on this machine (see above).
+* Real models drive the loop differently from scripts: 13 of 147 (9%) of `gpt-6-luna`'s tool calls were invalid (mostly a
+  missing `rationale`), all recovered. Other models may recover less well.

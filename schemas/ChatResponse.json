@@ -46,6 +46,14 @@
           ],
           "default": null,
           "title": "Tool Call Id"
+        },
+        "tool_calls": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ToolCallRequest"
+          },
+          "title": "Tool Calls",
+          "type": "array"
         }
       },
       "required": [
@@ -58,14 +66,21 @@
     "JsonValue": {},
     "ToolCallRequest": {
       "additionalProperties": false,
-      "description": "A tool call as emitted by the model.",
+      "description": "A tool call as emitted by the model. ``arguments`` is None when the model emitted unparseable JSON.",
       "properties": {
         "arguments": {
-          "additionalProperties": {
-            "$ref": "#/$defs/JsonValue"
-          },
-          "title": "Arguments",
-          "type": "object"
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/JsonValue"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Arguments"
         },
         "call_id": {
           "maxLength": 128,
@@ -77,7 +92,6 @@
         "name": {
           "maxLength": 128,
           "minLength": 1,
-          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
           "title": "Name",
           "type": "string"
         }

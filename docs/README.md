@@ -1,6 +1,6 @@
 # EvoLoop — Design Documents (Milestone 0 draft, v0.1)
 
-Status: **Approved 2026-12-26. Milestone 0 complete (see implementation-plan.md, "Milestone 0 report"). No experiments have run.**
+Status: **Approved 2026-12-26. Milestone 0 complete. Milestone 1 exit criteria met, awaiting review: runtime, sandbox, safety, the 12-task EvoBench pilot, and a real-provider pilot (gpt-6-luna, 10 of 12 solved, about $0.002 per run; see implementation-plan.md, "Milestone 1 report"). No experiments have run.**
 Date: 2026-12-26
 
 | Doc | Contents |

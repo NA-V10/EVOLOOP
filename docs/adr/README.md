@@ -4,6 +4,9 @@ Status values: Proposed → Accepted / Rejected / Superseded.
 
 * ADR-001 to ADR-010: **Accepted** (approved 2026-12-26, together with the plan and its spec deviations).
 * ADR-011 to ADR-013: **Accepted** (made during M0 implementation, 2026-12-26; listed in the M0 report for review).
+* ADR-014 to ADR-017: **Accepted** (made during M1 implementation, 2026-12-26; listed in the M1 report for review).
+* ADR-018: **Accepted** (EvoBench pilot, 2026-12-26; listed in the M1 report for review).
+* ADR-019: **Accepted** (real-provider pilot, 2026-12-26; listed in the M1 report for review).
 
 ---
 
@@ -89,3 +92,113 @@ definition: finished, all hidden tests passed, no regression-test failures, no s
 to the `planning_policy` arm at MEDIUM risk, and lessons belong to `semantic_consolidation`.
 **Consequences.** Arms are distinguishable interventions, which the bandit needs so that rewards can be attributed.
 Changing an allow-list changes what an arm means, so it is versioned with the experiment's code commit.
+
+## ADR-014 Sandbox reset is done by PID 1, triggered from outside the container
+**Context.** The first implementation reaped stray processes after each command with a fresh `docker exec` running
+`kill(-1)`. The fork-bomb safety test showed that this fails exactly when it matters. Once the pids limit is reached,
+no new process can start, so the reaper cannot run, and the failure was silent. The container's PID 1 was
+`sleep infinity`, which never reaps zombies, so killed processes leaked pids permanently.
+**Decision.** PID 1 is a small Python supervisor (`SUPERVISOR` in `runtime/sandbox/docker.py`). It reaps zombies
+continuously, and on `SIGUSR1` it SIGKILLs every other process until it is alone. After every command the host sends
+`docker kill --signal USR1`, which starts no process in the container, and polls `docker top` until one process
+remains. If that does not happen within 20 s, the sandbox is destroyed and the run ends as `env_error`.
+**Consequences.** Containment holds after fork bombs, memory bombs and detached daemons, verified in
+`tests/safety/test_sandbox_safety.py`. Each command costs two extra host-side `docker` calls, about 0.1 to 0.3 s on
+Docker Desktop. The supervisor runs as the same unprivileged uid as agent code. That is acceptable: agent code can
+kill it, which only ends its own sandbox.
+
+## ADR-015 Agent tool protocol
+**Decision.** Native function calling (OpenAI-compatible `tools`), with 11 tools (`runtime/tools.py`). Every tool
+requires a `rationale` argument; it is stored as the `tool_selected` event's rationale, never private reasoning.
+Provider "reasoning" fields are discarded on parse. `run_command` takes an argv list checked by `runtime/policy.py`.
+`finish` is gated: with `verify_before_finish`, finishing after unverified edits is declined, and finishing after
+failed tests triggers one reflection call if reflection is enabled. Repeated no-tool replies, invalid calls or policy
+violations end the run as `agent_error` or `safety_stop`. `invoke_skill` exists in the schema but refuses until M4
+provides a validated skill library.
+**Consequences.** The agent's view of its environment is defined by the harness bundle plus these tool schemas,
+which are part of the runtime code commit recorded with every experiment.
+
+## ADR-016 Two replay modes
+**Context.** Strict replay, which serves a response only for a byte-identical request, cannot reproduce a run in the
+real sandbox. Tool output varies between runs (pytest prints wall-clock durations), so later request hashes differ.
+**Decision.** `ReplayProvider(mode="strict")` is for deterministic inputs (unit tests, fake sandbox).
+`mode="sequential"` serves the i-th recorded response to the i-th request and lists requests whose hash diverged.
+Running past the end of a recording is an error in both modes.
+**Consequences.** The M2 exit criterion ("a ReplayProvider re-run reproduces an identical event sequence") is met in
+sequential mode, with the event *shape* compared (types, tool arguments, test counts). The M1 integration test does
+exactly that against Docker. Divergence indices are recorded so they can be inspected; the first request is always
+identical.
+
+## ADR-017 Pilot runs are their own purpose
+**Decision.** `RunPurpose.PILOT` tags `evoloop run-task` runs (smoke tests, the budget pilot).
+**Consequences.** Pilot trajectories can never be mistaken for training data or evaluation results. Learning and
+evaluation code must select purposes explicitly; M3 adds a test that pilot trajectories are ignored.
+
+## ADR-018 Benchmarks are built from a sealed source; only specs, manifest and lock are committed
+**Context.** A task's base tree is public to the agent working on it. But the tasks of one repository are made by
+applying different edits to the same solved upstream code, so the base trees of sibling tasks, taken together,
+reveal every task's solution. Hidden tests and reference patches must never enter the public repository (ADR-004,
+and pretraining contamination if the repository is ever published).
+
+**Decision.**
+* **Sealed source.** The source (`benchmarks/sealed/<bench>/source`: solved upstream repos, per-task edits, hidden
+  tests) is gitignored.
+* **Build.** `evoloop bench-build` (`evaluation/sealed/authoring.py`) builds deterministically:
+  * committed public files: `tasks.yaml`, `manifest.yaml`, and `sealed.lock.json` (sha256 of each sealed bundle);
+  * gitignored base trees under `repos/<repo>/<task>/`, pinned by tree digest in `tasks.yaml`;
+  * sealed bundles: hidden tests, a git-format reference patch, and the test ids the hidden and regression suites
+    must execute (collected at build time on the author's code).
+* **Pilot grader** (`evaluation/sealed/grading.py`):
+  1. It refuses a bundle whose hash differs from the lock.
+  2. It applies the patch in a fresh sandbox.
+  3. It reverts agent changes to `tests/`, any `conftest.py`, pytest/mypy/ruff/setuptools configuration,
+     `sitecustomize.py` and the hidden-test directory.
+  4. It runs the hidden and regression suites in separate pytest processes, with `python -P`, `--noconftest`, no
+     plugin autoload, and a grader-owned ini.
+  5. It reads results only from a JUnit report at a fresh random path, and requires the executed test ids to equal
+     the recorded ones. Skips count as failures.
+* **Environment faults.** A suite that exits abnormally without a report is retried up to 3 times. After that, the
+  sandbox is probed: if healthy, the code under test is held responsible; if not, a `SandboxError` (environment
+  fault) is raised, which is never counted as a task failure.
+* **Validation.** `evoloop bench-validate` checks each task (research-methodology section 4):
+  * the hidden tests fail on the base;
+  * the visible suite passes on the base, or fails for `testfix` tasks as declared;
+  * the reference passes both suites without needing any protected-path revert.
+
+**Evidence.**
+* `tests/integration/test_grading.py` grades hostile patches on a synthetic benchmark. None of them passes:
+  * rewritten or deleted visible tests;
+  * a conftest that skips everything;
+  * a planted `pytest.py`, `sitecustomize.py`, `pytest.ini` or `pyproject.toml`;
+  * a planted hidden-test directory;
+  * code that prints a passing summary and exits 0.
+* Two defences were also checked by mutation:
+  * Removing `-P`/`--noconftest` let the planted `pytest.py` pass.
+  * Disabling the protected-path revert broke three attack tests.
+* The JUnit and expected-ids check is covered by the fake-summary attack test only, not by a mutation run.
+
+**Consequences.**
+* A fresh clone can read the specs but cannot rebuild or grade the benchmark without the private source, which must
+  be backed up separately. `tests/unit/benchmark/test_evobench_pilot.py` rebuilds from the source when it is
+  present and requires byte-identical committed files, so specs cannot drift from what the grader uses.
+* Residual risk: code under test runs inside the test process and could still tamper with it from within (for
+  example, by forging a report after reading the hidden files). That risk is accepted for the pilot. The M6 grader
+  addresses it with a separate grader image, hidden tests the code under test cannot read, and results attested
+  outside the test process.
+* The pilot grader uses the agent image. ADR-004's separate grader image arrives in M6.
+
+## ADR-019 Real-provider spend is capped by an append-only ledger
+**Context.** The pilot budget is ₹100 (about $0.90 after GST). The per-run `max_usd` limit (`BudgetGuard`) bounds one
+run, but nothing bounded the total across runs, and a mistyped loop of runs could spend the whole budget.
+**Decision.** `runtime/spend.py` keeps an append-only JSONL ledger (default `var/spend/ledger.jsonl`, gitignored
+under `var/`). Every command that can call a real (non-replay `openai_compatible`) provider needs a total budget
+(`--budget-usd` or `EVOLOOP_BUDGET_USD`) and refuses to start unless the worst case fits what is left: for
+`run-task`, its `max_usd` plus $0.01 overshoot (one model call can cross the per-run limit); for `check-provider`,
+one call at `max_output_tokens`. Each finished request or run appends its computed cost and token counts, never
+request content or keys. The API key is read from the environment, which the CLI fills from a gitignored `.env`
+(existing variables win); `OPENAI_API_KEY` is the default for `api.openai.com`.
+**Consequences.** Costs are computed from the model config's `pricing`, not taken from the provider's bill. If the
+prices are wrong, the cap is wrong by the same factor, so the prices must be checked against the provider's billing
+(the gpt-6-luna prices are marked unverified). The ledger is per machine: it does not see spend from other machines
+or tools using the same key. `ModelConfig.reasoning_effort` (optional, sent only when set) was added in the same
+change; it is part of the config hash.

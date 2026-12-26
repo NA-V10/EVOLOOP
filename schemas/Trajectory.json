@@ -343,6 +343,70 @@
       "title": "PlanCreated",
       "type": "object"
     },
+    "PolicyViolation": {
+      "additionalProperties": false,
+      "description": "A tool call refused by the command/path policy. Counted by the grader's security audit.",
+      "properties": {
+        "call_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Call Id",
+          "type": "string"
+        },
+        "detail": {
+          "maxLength": 1000,
+          "title": "Detail",
+          "type": "string"
+        },
+        "rule": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Rule",
+          "type": "string"
+        },
+        "seq": {
+          "minimum": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "summary": {
+          "default": "",
+          "maxLength": 280,
+          "title": "Summary",
+          "type": "string"
+        },
+        "trajectory_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Trajectory Id",
+          "type": "string"
+        },
+        "ts": {
+          "format": "date-time",
+          "title": "Ts",
+          "type": "string"
+        },
+        "type": {
+          "const": "policy_violation",
+          "default": "policy_violation",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "trajectory_id",
+        "seq",
+        "ts",
+        "call_id",
+        "rule",
+        "detail"
+      ],
+      "title": "PolicyViolation",
+      "type": "object"
+    },
     "RecoveryAttempted": {
       "additionalProperties": false,
       "properties": {
@@ -431,7 +495,8 @@
         "train",
         "skill_trial",
         "selection_eval",
-        "test_eval"
+        "test_eval",
+        "pilot"
       ],
       "title": "RunPurpose",
       "type": "string"
@@ -1088,6 +1153,7 @@
             "file_modified": "#/$defs/FileModified",
             "model_call": "#/$defs/ModelCalled",
             "plan_created": "#/$defs/PlanCreated",
+            "policy_violation": "#/$defs/PolicyViolation",
             "recovery_attempted": "#/$defs/RecoveryAttempted",
             "skill_invoked": "#/$defs/SkillInvoked",
             "task_completed": "#/$defs/TaskCompleted",
@@ -1130,6 +1196,9 @@
           },
           {
             "$ref": "#/$defs/ErrorEncountered"
+          },
+          {
+            "$ref": "#/$defs/PolicyViolation"
           },
           {
             "$ref": "#/$defs/RecoveryAttempted"
@@ -1242,6 +1311,19 @@
     },
     "repository": {
       "$ref": "#/$defs/RepositoryRef"
+    },
+    "sandbox_image_id": {
+      "anyOf": [
+        {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Sandbox Image Id"
     },
     "sandbox_ms": {
       "default": 0.0,

@@ -1,0 +1,19 @@
+{
+  "benchmark": "evobench-pilot",
+  "bundles": {
+    "kvstore-lint-clean": "sha256:368aceec809180194e89ea80359bcc3bcac9410ea0aac644d7ff77ddb28e4fdc",
+    "kvstore-lru-recency": "sha256:be92f63b225e55b33456999a565fd7f8e29dca36c05192af398b2ddd09a3bfed",
+    "kvstore-nested-transactions": "sha256:309d1958e658f0195d92bfbe7c8943827be395b322bd138ddf9f3340a9771039",
+    "kvstore-ttl-boundary": "sha256:21482ae1aec5a6ac9240f7915a399e2e4c74421ab7aa09160ded292297c49f0f",
+    "ledger-allocate-remainder": "sha256:3f900b16e8a720fb20d01e1c3b8785340a7799e02fc438becbf7f7aa08d855d0",
+    "ledger-csv-quoting": "sha256:13d258a6dfd4e2b136cd656a4344833b5ca42ee8d173b05ffeff2848bc3e830c",
+    "ledger-statement": "sha256:37ba8179e450c79088a790a267b938d6e36d5662d1290608b8b5b32a2f479183",
+    "ledger-strict-typing": "sha256:d135c0b7a9f953b8118519dc65e7ce9f223ee684518050e044e1c18fa4a59d80",
+    "minicron-day-or-weekday": "sha256:3239a3146635e1074d55129e6f58f56d167629cab2c861a0f18afb4e6d35cde0",
+    "minicron-extract-fields": "sha256:6f92d64da05b9f837a4409bc951422b521e62aaa8ce5e4684e5ed1092d61ab5c",
+    "minicron-names": "sha256:7d51fd563d3fe9ab15dc909c7e0c592abffc49ed43ce54784eb140cdce0b83f1",
+    "minicron-stepped-ranges": "sha256:470f555d0212a0e00c9e4532a6356c9454cfab2953c0790edaf999d035d61409"
+  },
+  "manifest_hash": "sha256:128e3b3f1505fce0152990c96f64beec4b810a52735224b6c4752fed0ed1ed21",
+  "version": "0.1.0"
+}

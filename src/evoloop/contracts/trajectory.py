@@ -45,6 +45,8 @@ class Trajectory(Contract):
     repeat_idx: NonNegInt = 0
     repository: RepositoryRef
     limits: ExecutionLimits
+    sandbox_image_id: ContentHash | None = None
+    """Docker image ID the run executed in (part of the environment manifest)."""
     started_at: Timestamp
     ended_at: Timestamp | None = None
     outcome: RunOutcome | None = None

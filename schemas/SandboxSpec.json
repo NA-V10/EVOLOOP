@@ -1,0 +1,75 @@
+{
+  "$id": "https://evoloop.local/schemas/SandboxSpec.json",
+  "additionalProperties": false,
+  "properties": {
+    "cpus": {
+      "default": 1.0,
+      "exclusiveMinimum": 0.0,
+      "maximum": 8.0,
+      "title": "Cpus",
+      "type": "number"
+    },
+    "image": {
+      "default": "evoloop/agent-sandbox:1",
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Image",
+      "type": "string"
+    },
+    "max_output_bytes": {
+      "default": 262144,
+      "maximum": 10000000,
+      "minimum": 1024,
+      "title": "Max Output Bytes",
+      "type": "integer"
+    },
+    "memory_mb": {
+      "default": 1024,
+      "maximum": 16384,
+      "minimum": 128,
+      "title": "Memory Mb",
+      "type": "integer"
+    },
+    "network": {
+      "const": "none",
+      "default": "none",
+      "title": "Network",
+      "type": "string"
+    },
+    "pids_limit": {
+      "default": 256,
+      "maximum": 4096,
+      "minimum": 16,
+      "title": "Pids Limit",
+      "type": "integer"
+    },
+    "schema_version": {
+      "const": "sandbox/1",
+      "default": "sandbox/1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "tmp_mb": {
+      "default": 256,
+      "maximum": 4096,
+      "minimum": 16,
+      "title": "Tmp Mb",
+      "type": "integer"
+    },
+    "uid": {
+      "default": 10001,
+      "minimum": 1000,
+      "title": "Uid",
+      "type": "integer"
+    },
+    "workspace_mb": {
+      "default": 512,
+      "maximum": 8192,
+      "minimum": 16,
+      "title": "Workspace Mb",
+      "type": "integer"
+    }
+  },
+  "title": "SandboxSpec",
+  "type": "object"
+}

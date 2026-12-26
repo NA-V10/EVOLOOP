@@ -1,0 +1,107 @@
+# evobench-pilot 0.1.0 manifest. GENERATED; content hash sha256:128e3b3f1505fce0152990c96f64beec4b810a52735224b6c4752fed0ed1ed21
+name: evobench-pilot
+version: 0.1.0
+tasks:
+- task_id: kvstore-lint-clean
+  repository:
+    name: kvstore
+    commit: 9c5f491702f275705421eb5be9792f8d9a6f5eda
+  family: typefix
+  difficulty: easy
+  tags:
+  - ruff
+  - lint
+- task_id: kvstore-lru-recency
+  repository:
+    name: kvstore
+    commit: 287f91d2e18f932aec05894e3f601ad4c96bf5e1
+  family: testfix
+  difficulty: medium
+  tags:
+  - caching
+- task_id: kvstore-nested-transactions
+  repository:
+    name: kvstore
+    commit: ee1f081c540532ca1bb7cc63e88a507201e75b1f
+  family: feature
+  difficulty: hard
+  tags:
+  - state
+  - transactions
+- task_id: kvstore-ttl-boundary
+  repository:
+    name: kvstore
+    commit: d2ba483f2aa11139a5419fc52ae98aadd3b12bcf
+  family: bugfix
+  difficulty: easy
+  tags:
+  - time
+- task_id: ledger-allocate-remainder
+  repository:
+    name: ledger
+    commit: cbe67475d33f034c01d4fcf7a9ba2ec68a0588d6
+  family: bugfix
+  difficulty: easy
+  tags:
+  - arithmetic
+- task_id: ledger-csv-quoting
+  repository:
+    name: ledger
+    commit: 9dbd92d77e0bbd7403a89bfb2554c591803e593e
+  family: testfix
+  difficulty: medium
+  tags:
+  - parsing
+  - csv
+- task_id: ledger-statement
+  repository:
+    name: ledger
+    commit: a34954ba2381d45a177910574929c39fa395d882
+  family: feature
+  difficulty: medium
+  tags:
+  - api-design
+  - dates
+- task_id: ledger-strict-typing
+  repository:
+    name: ledger
+    commit: 1f948f513d4a620f6e5ec5fe07c3058aa9a99773
+  family: typefix
+  difficulty: easy
+  tags:
+  - mypy
+  - typing
+- task_id: minicron-day-or-weekday
+  repository:
+    name: minicron
+    commit: 054ac23219f6bba618a54069ff00e20fd82989bb
+  family: bugfix
+  difficulty: hard
+  tags:
+  - semantics
+  - dates
+- task_id: minicron-extract-fields
+  repository:
+    name: minicron
+    commit: b8c928577156b90132ed478e25b05da197e03e15
+  family: refactor
+  difficulty: hard
+  tags:
+  - refactor
+  - api-design
+- task_id: minicron-names
+  repository:
+    name: minicron
+    commit: 78151d1503e19427447f443e9c080decff803545
+  family: feature
+  difficulty: medium
+  tags:
+  - parsing
+- task_id: minicron-stepped-ranges
+  repository:
+    name: minicron
+    commit: f967ebf93812271ec88e34a01fbefb287c3aaaad
+  family: bugfix
+  difficulty: medium
+  tags:
+  - parsing

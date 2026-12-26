@@ -14,6 +14,7 @@ from evoloop.contracts.base import Contract
 from evoloop.contracts.benchmark import SemVer
 from evoloop.contracts.enums import Baseline, RewardAggregate, SelectorAlgorithm, StrategyArm, Workload
 from evoloop.contracts.ids import ContentHash, Identifier, NonNegFloat, NonNegInt, PosInt, Probability
+from evoloop.contracts.sandbox import SandboxSpec
 from evoloop.contracts.task import ExecutionLimits
 
 Fraction = Annotated[float, Field(ge=-1.0, le=1.0)]
@@ -129,6 +130,7 @@ class ExperimentConfig(Contract):
     initial_agent_version: ContentHash
     models: dict[Workload, ContentHash]
     limits: ExecutionLimits
+    sandbox: SandboxSpec = SandboxSpec()
     budget: LearningBudget
     schedule: Schedule
     promotion: PromotionRule = PromotionRule()

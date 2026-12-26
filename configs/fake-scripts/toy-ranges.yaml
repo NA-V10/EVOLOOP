@@ -1,0 +1,44 @@
+# Scripted coder for `evoloop run-task --task toy-ranges` smoke runs (no real model).
+rules:
+- content: '1. Read the module
+
+    2. Reproduce with the visible tests
+
+    3. Fix
+
+    4. Re-run the tests'
+- tool_calls:
+  - call_id: c-read_file-fd76f25385
+    name: read_file
+    arguments:
+      path: ranges.py
+      rationale: Needed for the task.
+  finish_reason: tool_calls
+- tool_calls:
+  - call_id: t-before
+    name: run_tests
+    arguments:
+      rationale: Needed for the task.
+  finish_reason: tool_calls
+- tool_calls:
+  - call_id: c-apply_edit-cfa4dd64ef
+    name: apply_edit
+    arguments:
+      path: ranges.py
+      old_text: range(lo, hi))
+      new_text: range(lo, hi + 1))
+      rationale: Needed for the task.
+  finish_reason: tool_calls
+- tool_calls:
+  - call_id: t-after
+    name: run_tests
+    arguments:
+      rationale: Needed for the task.
+  finish_reason: tool_calls
+- tool_calls:
+  - call_id: c-finish-26ca521bb4
+    name: finish
+    arguments:
+      summary: Fixed and verified with the visible tests.
+      rationale: Needed for the task.
+  finish_reason: tool_calls

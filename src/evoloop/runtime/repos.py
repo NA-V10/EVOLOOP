@@ -11,7 +11,7 @@ from __future__ import annotations
 import hashlib
 import io
 import tarfile
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from evoloop.contracts.task import RepositoryRef
@@ -65,17 +65,46 @@ def tar_tree(root: Path) -> bytes:
 
 
 class LocalRepoResolver:
-    def __init__(self, roots: Mapping[str, Path]) -> None:
-        self._roots = dict(roots)
+    """Maps a ``RepositoryRef`` to a local directory whose tree digest equals ``ref.commit``.
+
+    A repository name may have several candidate directories (one base tree per task, as in the EvoBench pilot);
+    the one whose content matches the pinned digest is used.
+    """
+
+    def __init__(self, roots: Mapping[str, Path | Sequence[Path]]) -> None:
+        self._roots: dict[str, tuple[Path, ...]] = {
+            name: (value,) if isinstance(value, Path) else tuple(value) for name, value in roots.items()
+        }
+        self._digests: dict[Path, str] = {}
+
+    @classmethod
+    def from_variants(cls, root: Path) -> LocalRepoResolver:
+        """``root/<repo>/<variant>/`` layout: every variant directory is a candidate tree for ``<repo>``."""
+        return cls({r.name: sorted(v for v in r.iterdir() if v.is_dir()) for r in sorted(root.iterdir()) if r.is_dir()})
+
+    def _digest(self, path: Path) -> str:
+        if path not in self._digests:
+            self._digests[path] = tree_digest(path)
+        return self._digests[path]
 
     def path(self, ref: RepositoryRef) -> Path:
-        if ref.name not in self._roots:
+        candidates = self._roots.get(ref.name)
+        if not candidates:
             raise RepositoryError(f"unknown repository {ref.name!r}")
-        return self._roots[ref.name]
+        for candidate in candidates:
+            if self._digest(candidate) == ref.commit:
+                return candidate
+        if len(candidates) == 1:
+            raise RepositoryError(
+                f"repository {ref.name!r} content digest {self._digest(candidates[0])} != pinned {ref.commit}"
+            )
+        raise RepositoryError(f"no tree of repository {ref.name!r} matches pinned digest {ref.commit}")
 
     def tar(self, ref: RepositoryRef) -> bytes:
         root = self.path(ref)
+        # Re-check at read time: the cached digest could be stale if the directory changed since.
         digest = tree_digest(root)
         if digest != ref.commit:
+            self._digests.pop(root, None)
             raise RepositoryError(f"repository {ref.name!r} content digest {digest} != pinned {ref.commit}")
         return tar_tree(root)

@@ -5,6 +5,7 @@ Status values: Proposed → Accepted / Rejected / Superseded.
 * ADR-001 to ADR-010: **Accepted** (approved 2026-12-26, together with the plan and its spec deviations).
 * ADR-011 to ADR-013: **Accepted** (made during M0 implementation, 2026-12-26; listed in the M0 report for review).
 * ADR-014 to ADR-017: **Accepted** (made during M1 implementation, 2026-12-26; listed in the M1 report for review).
+* ADR-018: **Accepted** (EvoBench pilot, 2026-12-26; listed in the M1 report for review).
 
 ---
 
@@ -131,3 +132,56 @@ identical.
 **Decision.** `RunPurpose.PILOT` tags `evoloop run-task` runs (smoke tests, the budget pilot).
 **Consequences.** Pilot trajectories can never be mistaken for training data or evaluation results. Learning and
 evaluation code must select purposes explicitly; M3 adds a test that pilot trajectories are ignored.
+
+## ADR-018 Benchmarks are built from a sealed source; only specs, manifest and lock are committed
+**Context.** A task's base tree is public to the agent working on it. But the tasks of one repository are made by
+applying different edits to the same solved upstream code, so the base trees of sibling tasks, taken together,
+reveal every task's solution. Hidden tests and reference patches must never enter the public repository (ADR-004,
+and pretraining contamination if the repository is ever published).
+
+**Decision.**
+* **Sealed source.** The source (`benchmarks/sealed/<bench>/source`: solved upstream repos, per-task edits, hidden
+  tests) is gitignored.
+* **Build.** `evoloop bench-build` (`evaluation/sealed/authoring.py`) builds deterministically:
+  * committed public files: `tasks.yaml`, `manifest.yaml`, and `sealed.lock.json` (sha256 of each sealed bundle);
+  * gitignored base trees under `repos/<repo>/<task>/`, pinned by tree digest in `tasks.yaml`;
+  * sealed bundles: hidden tests, a git-format reference patch, and the test ids the hidden and regression suites
+    must execute (collected at build time on the author's code).
+* **Pilot grader** (`evaluation/sealed/grading.py`):
+  1. It refuses a bundle whose hash differs from the lock.
+  2. It applies the patch in a fresh sandbox.
+  3. It reverts agent changes to `tests/`, any `conftest.py`, pytest/mypy/ruff/setuptools configuration,
+     `sitecustomize.py` and the hidden-test directory.
+  4. It runs the hidden and regression suites in separate pytest processes, with `python -P`, `--noconftest`, no
+     plugin autoload, and a grader-owned ini.
+  5. It reads results only from a JUnit report at a fresh random path, and requires the executed test ids to equal
+     the recorded ones. Skips count as failures.
+* **Environment faults.** A suite that exits abnormally without a report is retried up to 3 times. After that, the
+  sandbox is probed: if healthy, the code under test is held responsible; if not, a `SandboxError` (environment
+  fault) is raised, which is never counted as a task failure.
+* **Validation.** `evoloop bench-validate` checks each task (research-methodology section 4):
+  * the hidden tests fail on the base;
+  * the visible suite passes on the base, or fails for `testfix` tasks as declared;
+  * the reference passes both suites without needing any protected-path revert.
+
+**Evidence.**
+* `tests/integration/test_grading.py` grades hostile patches on a synthetic benchmark. None of them passes:
+  * rewritten or deleted visible tests;
+  * a conftest that skips everything;
+  * a planted `pytest.py`, `sitecustomize.py`, `pytest.ini` or `pyproject.toml`;
+  * a planted hidden-test directory;
+  * code that prints a passing summary and exits 0.
+* Two defences were also checked by mutation:
+  * Removing `-P`/`--noconftest` let the planted `pytest.py` pass.
+  * Disabling the protected-path revert broke three attack tests.
+* The JUnit and expected-ids check is covered by the fake-summary attack test only, not by a mutation run.
+
+**Consequences.**
+* A fresh clone can read the specs but cannot rebuild or grade the benchmark without the private source, which must
+  be backed up separately. `tests/unit/benchmark/test_evobench_pilot.py` rebuilds from the source when it is
+  present and requires byte-identical committed files, so specs cannot drift from what the grader uses.
+* Residual risk: code under test runs inside the test process and could still tamper with it from within (for
+  example, by forging a report after reading the hidden files). That risk is accepted for the pilot. The M6 grader
+  addresses it with a separate grader image, hidden tests the code under test cannot read, and results attested
+  outside the test process.
+* The pilot grader uses the agent image. ADR-004's separate grader image arrives in M6.

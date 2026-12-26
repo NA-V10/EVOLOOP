@@ -1,9 +1,16 @@
-"""Command-line entry point. ``evoloop run-task`` runs one task once in the Docker sandbox and writes a trajectory.
+"""Command-line entry point.
+
+* ``evoloop run-task`` runs one task once in the Docker sandbox and writes a trajectory. With ``--sealed`` it also
+  grades the final patch against the task's sealed bundle (pilot grader).
+* ``evoloop bench-build`` builds a benchmark (public specs and base trees, sealed bundles and lock) from its sealed
+  source; ``evoloop bench-validate`` checks every task in the sandbox (research-methodology section 4).
+
+``run-task`` details:
 
 It is the M1 tool for the budget pilot (measured tokens and cost per run with a real provider) and for smoke tests.
 It does not evaluate or learn anything. A run's visible-test result is reported only as what the agent saw; the
 optional ``--hidden-check`` is a toy-task convenience for runtime testing, not a sealed evaluation (benchmark checks
-live in the sealed store and are run only by the evaluation engine).
+live in the sealed store and are run only by the evaluation engine; ``--sealed`` uses that store's pilot grader).
 
 API keys are read from the environment variable named by ``--api-key-env``, never from arguments or files, and the
 key is registered with the redactor so it cannot appear in the trajectory.
@@ -28,6 +35,9 @@ from evoloop.contracts.model import ModelConfig
 from evoloop.contracts.protocols import ModelProvider
 from evoloop.contracts.sandbox import SandboxSpec
 from evoloop.contracts.task import ExecutionLimits, TaskSpec
+from evoloop.evaluation.sealed.authoring import AuthoringError, build
+from evoloop.evaluation.sealed.grading import SealedBundle, SealedIntegrityError, grade_patch, load_lock
+from evoloop.evaluation.sealed.validation import validate_task
 from evoloop.experiments.catalog import load_yaml_contract
 from evoloop.runtime.loop import AgentLoop
 from evoloop.runtime.memory_view import EmptyMemoryView
@@ -35,7 +45,7 @@ from evoloop.runtime.providers.fake import FakeProvider, FakeScript
 from evoloop.runtime.providers.openai_compat import OpenAICompatibleProvider
 from evoloop.runtime.providers.replay import RecordingProvider, ReplayProvider
 from evoloop.runtime.redaction import Redactor
-from evoloop.runtime.repos import LocalRepoResolver
+from evoloop.runtime.repos import LocalRepoResolver, RepositoryError
 from evoloop.runtime.sandbox.base import HARNESS_GIT
 from evoloop.runtime.sandbox.docker import DockerSandboxFactory
 from evoloop.trajectory.artifacts import LocalArtifactStore
@@ -107,8 +117,11 @@ async def run_task(args: argparse.Namespace) -> dict[str, object]:
         max_usd=args.max_usd,
         command_timeout_seconds=args.command_timeout,
     )
-    repos_root = Path(args.repos)
-    resolver = LocalRepoResolver({p.name: p for p in repos_root.iterdir() if p.is_dir()})
+    resolver = _resolver(Path(args.repos), args.repos_layout)
+    sealed_bundle: SealedBundle | None = None
+    if args.sealed:  # verify the bundle against the lock before spending anything on a run
+        lock = load_lock(Path(args.lock) if args.lock else Path(args.tasks).parent / "sealed.lock.json")
+        sealed_bundle = SealedBundle.load(Path(args.sealed), task.task_id, lock)
     provider, secrets = _provider(args, config)
     out = Path(args.out)
     store = LocalArtifactStore(out / "artifacts")
@@ -152,11 +165,59 @@ async def run_task(args: argparse.Namespace) -> dict[str, object]:
         "wall_s": round(result.wall_ms / 1000, 2),
         "model_id": config.model_id,
     }
+    patch = store.get(result.final_patch_ref).decode("utf-8") if result.final_patch_ref else ""
     if args.hidden_check:
-        patch = store.get(result.final_patch_ref).decode("utf-8") if result.final_patch_ref else ""
         tar = resolver.tar(task.repository)
         summary["hidden_check_passed"] = await _hidden_check(factory, tar, patch, Path(args.hidden_check))
+    if sealed_bundle is not None:
+        report = await grade_patch(factory, resolver.tar(task.repository), sealed_bundle, patch)
+        summary["grade"] = {
+            "passed": report.passed,
+            "applied": report.applied,
+            "hidden": report.hidden.model_dump() if report.hidden else None,
+            "regression": report.regression.model_dump() if report.regression else None,
+            "reverted": list(report.reverted),
+            "detail": report.detail,
+        }
     return summary
+
+
+def _resolver(root: Path, layout: str) -> LocalRepoResolver:
+    if not root.is_dir():
+        raise CliError(f"repository directory not found: {root}")
+    if layout == "variants":
+        return LocalRepoResolver.from_variants(root)
+    return LocalRepoResolver({p.name: p for p in root.iterdir() if p.is_dir()})
+
+
+def _load_specs(tasks_file: Path) -> list[TaskSpec]:
+    data = yaml.safe_load(tasks_file.read_text(encoding="utf-8"))
+    return [TaskSpec.model_validate(raw) for raw in data.get("tasks", [])]
+
+
+def bench_build(args: argparse.Namespace) -> dict[str, object]:
+    try:
+        manifest = build(Path(args.source), Path(args.public), Path(args.sealed), name=args.name, version=args.version)
+    except AuthoringError as exc:
+        raise CliError(str(exc)) from exc
+    return {"benchmark": manifest.name, "version": manifest.version, "tasks": len(manifest.tasks),
+            "manifest_hash": manifest.content_hash()}  # fmt: skip
+
+
+async def bench_validate(args: argparse.Namespace) -> dict[str, object]:
+    public, sealed = Path(args.public), Path(args.sealed)
+    specs = _load_specs(public / "tasks.yaml")
+    if args.task:
+        specs = [s for s in specs if s.task_id in set(args.task)]
+    lock = load_lock(public / "sealed.lock.json")
+    resolver = LocalRepoResolver.from_variants(public / "repos")
+    factory = DockerSandboxFactory(SandboxSpec())
+    results: dict[str, object] = {}
+    for spec in specs:
+        v = await validate_task(factory, resolver, spec, SealedBundle.load(sealed, spec.task_id, lock))
+        results[spec.task_id] = "ok" if v.ok else list(v.problems)
+        print(f"{'ok ' if v.ok else 'BAD'} {spec.task_id}", file=sys.stderr, flush=True)
+    return {"validated": len(specs), "failed": sum(1 for r in results.values() if r != "ok"), "tasks": results}
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -166,6 +227,8 @@ def build_parser() -> argparse.ArgumentParser:
     rt.add_argument("--task", required=True, help="task_id")
     rt.add_argument("--tasks", default="benchmarks/toy/tasks.yaml", help="YAML file with a 'tasks' list")
     rt.add_argument("--repos", default="benchmarks/toy/repos", help="directory of task repositories")
+    rt.add_argument("--repos-layout", choices=["flat", "variants"], default="flat",
+                    help="flat: <repos>/<repo>/; variants: <repos>/<repo>/<task>/ (EvoBench)")  # fmt: skip
     rt.add_argument("--model", required=True, help="coder ModelConfig YAML")
     rt.add_argument("--harness", default="configs/harness/v0.yaml")
     rt.add_argument("--api-key-env", help="name of the environment variable holding the provider API key")
@@ -173,6 +236,8 @@ def build_parser() -> argparse.ArgumentParser:
     rt.add_argument("--record", help="append model responses to this JSONL file")
     rt.add_argument("--replay", help="serve model responses from this JSONL recording (sequential)")
     rt.add_argument("--hidden-check", help="toy only: pytest file run against the patch in a fresh sandbox")
+    rt.add_argument("--sealed", help="sealed bundle directory: grade the final patch with the pilot grader")
+    rt.add_argument("--lock", help="sealed.lock.json (default: next to --tasks)")
     rt.add_argument("--out", default="var/runs")
     rt.add_argument("--seed", type=int, default=0)
     rt.add_argument("--max-steps", type=int, default=40)
@@ -180,18 +245,35 @@ def build_parser() -> argparse.ArgumentParser:
     rt.add_argument("--wall-seconds", type=int, default=900)
     rt.add_argument("--max-usd", type=float, default=0.50)
     rt.add_argument("--command-timeout", type=int, default=120)
+
+    bb = sub.add_parser("bench-build", help="build a benchmark from its sealed source")
+    bb.add_argument("--source", default="benchmarks/sealed/evobench-pilot/source")
+    bb.add_argument("--public", default="benchmarks/evobench-pilot")
+    bb.add_argument("--sealed", default="benchmarks/sealed/evobench-pilot/build")
+    bb.add_argument("--name", default="evobench-pilot")
+    bb.add_argument("--version", default="0.1.0")
+
+    bv = sub.add_parser("bench-validate", help="validate every task of a built benchmark in the sandbox")
+    bv.add_argument("--public", default="benchmarks/evobench-pilot")
+    bv.add_argument("--sealed", default="benchmarks/sealed/evobench-pilot/build")
+    bv.add_argument("--task", action="append", help="only this task (repeatable)")
     return parser
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
-        summary = asyncio.run(run_task(args))
-    except CliError as exc:
+        if args.command == "bench-build":
+            summary = bench_build(args)
+        elif args.command == "bench-validate":
+            summary = asyncio.run(bench_validate(args))
+        else:
+            summary = asyncio.run(run_task(args))
+    except (CliError, SealedIntegrityError, RepositoryError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     print(json.dumps(summary, indent=2))
-    return 0
+    return 1 if summary.get("failed") else 0
 
 
 if __name__ == "__main__":

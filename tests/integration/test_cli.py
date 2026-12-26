@@ -51,3 +51,38 @@ def test_scripted_run_writes_a_pilot_trajectory(tmp_path: Path, capsys: pytest.C
     assert traj.purpose is RunPurpose.PILOT and traj.outcome is RunOutcome.FINISHED
     assert traj.final_patch_ref is not None
     assert (tmp_path / "rec.jsonl").read_text(encoding="utf-8").count("\n") == 6
+
+
+def test_bench_build_and_integrity_errors(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    from tests.benchmark_support import write_source
+
+    src = write_source(tmp_path)
+    public, sealed = tmp_path / "public", tmp_path / "sealed"
+    args = ["bench-build", "--source", str(src), "--public", str(public), "--sealed", str(sealed), "--name", "b"]
+    assert main(args) == 0
+    assert json.loads(capsys.readouterr().out)["tasks"] == 1
+    hidden = sealed / "ranges-inclusive" / "hidden" / "test_hidden.py"
+    hidden.write_text("def test_inclusive():\n    pass\n")
+    code = main(
+        [
+            "run-task", "--task", "ranges-inclusive", "--tasks", str(public / "tasks.yaml"),
+            "--repos", str(public / "repos"), "--repos-layout", "variants", "--model", MODEL,
+            "--fake-script", str(ROOT / "configs/fake-scripts/toy-ranges.yaml"),
+            "--sealed", str(sealed), "--out", str(tmp_path / "runs"),
+        ]
+    )  # fmt: skip
+    # The tampered bundle is refused before the agent runs, so no sandbox is created and nothing is spent.
+    assert code == 2
+    assert "lock says" in capsys.readouterr().err
+    assert not (tmp_path / "runs").exists()
+
+
+def test_bench_build_reports_authoring_errors(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    from tests.benchmark_support import write_source
+
+    src = write_source(tmp_path, extra_edits=[{"path": "ranges.py", "old": "no such text", "new": "x"}])
+    assert (
+        main(["bench-build", "--source", str(src), "--public", str(tmp_path / "p"), "--sealed", str(tmp_path / "s")])
+        == 2
+    )
+    assert "0 times" in capsys.readouterr().err

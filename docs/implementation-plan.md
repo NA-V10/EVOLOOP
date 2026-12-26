@@ -123,17 +123,42 @@ reward-issuer guard, and the fairness checker ignoring `limits`. All files were 
 real-provider exit criteria are **blocked** on decision 1 (provider and budget). M1 must not be treated as complete
 until they are met.
 
-Verified with `python scripts/check.py`: ruff, ruff format, mypy `--strict` on 64 source files, import-linter (4 kept,
-0 broken), schema drift (32 schemas), and pytest (**517 passed**, including 31 Docker-backed tests against image
-`evoloop/agent-sandbox:1`, `sha256:4b36ed52…6ff3df`). With no Docker engine reachable, the 29 Docker tests skip
-cleanly and the rest pass.
+Verified with `python scripts/check.py` after the EvoBench pilot was added: ruff, ruff format, mypy `--strict` on
+67 source files, import-linter (4 kept, 0 broken), schema drift (32 schemas), and pytest (**550 passed**, including 38
+Docker-marked tests against image `evoloop/agent-sandbox:1`, `sha256:4b36ed52…6ff3df`). With no engine reachable, all 38
+Docker tests skip cleanly and the 4 non-Docker integration tests pass. The
+runtime work was committed as `a5b2f85` and the pilot in a separate commit.
 
 | Exit criterion | Status | Evidence |
 |---|---|---|
 | Fake-provider agent solves 3 scripted toy tasks end-to-end in the sandbox | **met** | `tests/integration/test_toy_end_to_end.py`. For each of `toy-ranges`, `toy-textstats` and `toy-inventory`: the run finishes, visible tests fail before the fix and pass after, and the extracted patch, applied to a *fresh* sandbox, makes the hidden check pass. The hidden check is also shown to fail on the unpatched repo. |
-| A real-provider agent solves at least one EvoBench pilot task | **blocked** | No provider, model or API key has been chosen (decision 1), and EvoBench tasks are not authored yet (dummy manifest only). The OpenAI-compatible provider is implemented and unit-tested against a mock HTTP transport only. |
+| A real-provider agent solves at least one EvoBench pilot task | **blocked** (tasks ready) | The 12 EvoBench pilot tasks now exist and are validated (below). No provider, model or API key has been chosen (decision 1). The OpenAI-compatible provider is unit-tested against a mock HTTP transport only. `evoloop run-task --sealed …` will run and grade a pilot task as soon as a provider is configured. |
 | Sandbox safety tests pass | **met** | `tests/safety/` (15 tests): network unreachable (loopback only), rootfs read-only (mount table checked), uid 10001 with zero capabilities and `NoNewPrivs`, no host env or canary secret in the container, hard timeout kill (SIGTERM ignored), fork bomb contained *and* the sandbox recovered, memory bomb killed with the sandbox surviving, detached daemons reaped, stdout and stderr capped, workspace size capped, containers removed. Agent-loop tests: step budget stops an unbounded agent, a long command is killed at the command timeout, shells and wrappers are blocked and never executed, and a secret the agent writes, prints and puts in its summary is redacted from every event and artifact. Path escapes (`..`, absolute paths, planted symlinks) and writes into `.git` are refused. |
 | Measured tokens/run and $/run from 10 pilot runs | **blocked** | Needs the real provider. `evoloop run-task` is ready for it (below). |
+
+**EvoBench pilot** (`benchmarks/evobench-pilot/`, ADR-018).
+* **Tasks:** 12 tasks over 3 pure-Python repositories written for this project: `ledger`, `minicron` and `kvstore`.
+  * Families: 4 bugfix, 3 feature, 2 testfix, 2 typefix (mypy strict and ruff), 1 refactor. The refactor family
+    occurs in one repository only, so a family-held-out split is possible (tested).
+  * Difficulty, as judged by the author: 4 easy, 5 medium, 3 hard.
+* **Validation:** `evoloop bench-validate` passes all 12 tasks in the sandbox. For each task:
+  * the hidden tests fail on the base;
+  * the visible suite passes on the base, except for the two `testfix` tasks, where it fails by design;
+  * the reference patch passes the hidden and visible suites without touching grader-protected paths.
+  * Run history: the last full run, through the CLI, passed 12/12. An earlier run had one failure: a Docker exec
+    error under host load was graded as a failed task. It passed when re-run alone, and led to the grader's
+    retry-then-probe handling of environment faults.
+* **Pilot grader:** see ADR-018 for the defences and the evidence for each. The hostile-patch tests are in
+  `tests/integration/test_grading.py`.
+* **Not done:**
+  * Calibration (three B0 runs per task) needs the real provider.
+  * Difficulty labels are the author's judgement until calibrated.
+  * Tasks were drafted by Claude Opus 5.5, so same-family bias applies if the pilot model is a Claude model
+    (research-methodology section 9).
+* **Burned for reporting:** pilot tasks and their repositories must never appear in a reported EvoBench split.
+* **Back up the source:** the sealed source (`benchmarks/sealed/evobench-pilot/source/`) exists only on this
+  machine. It is gitignored by design, and **must be backed up privately**; without it the pilot can be neither
+  rebuilt nor graded.
 
 **Sensitivity check.** One hardening flag at a time was removed from the container (`--network none`;
 `--read-only`; `--cap-drop`/`no-new-privileges`/`--user`), or a host secret was injected into its environment. The
@@ -155,13 +180,15 @@ reaper, which is what led to ADR-014.
   records model responses, and writes the trajectory and artifacts under `--out`. API keys come only from
   `--api-key-env` and are redacted. Example: `configs/models/examples/openai-compatible-coder.example.yaml`.
 
-**Design changes (ADRs 014–017):**
+**Design changes (ADRs 014–018):**
 * ADR-014: the PID-1 supervisor resets the sandbox, triggered from outside the container. The fork-bomb test found
   the earlier exec-based reaper silently failing.
 * ADR-015: the tool protocol.
 * ADR-016: strict and sequential replay. Strict replay cannot reproduce real-sandbox runs, because pytest timings
   change tool output.
 * ADR-017: `RunPurpose.PILOT`.
+* ADR-018: benchmarks are built from a sealed source. Only the specs, the manifest and a sha256 lock are committed.
+  The pilot grader is hardened against hostile patches.
 
 **Contract changes:**
 * `ChatMessage.tool_calls`, with a validator for tool messages.
@@ -177,8 +204,13 @@ reaper, which is what led to ADR-014.
 * The supervisor runs as the agent's uid, so agent code can kill it. That only destroys its own sandbox (`env_error`).
 * Docker-backed tests take about 4 minutes on this host (i3, Docker Desktop). There is still no CI.
 * Trajectories are written as JSON files. Persistence is M2.
+* Pilot grader: code under test runs inside the test process and could tamper with it from within. It also uses the
+  agent image rather than a separate grader image. Both are deferred to M6 (ADR-018).
+* `LocalRepoResolver` now accepts several base trees per repository and selects one by digest
+  (`from_variants`). CLI layout flag: `--repos-layout variants`.
 
 **Risks before finishing M1 and starting M2:**
 * R1/R2 (budget, provider) are still open, and they now block M1 itself.
+* The pilot's sealed source has a single copy on this machine (see above).
 * Real models may drive the loop differently from scripts: malformed tool calls, rationale omissions, long outputs.
   The pilot will show whether the `LoopSettings` limits need tuning before any experiment.

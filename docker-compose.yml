@@ -1,7 +1,8 @@
-# Development services. Postgres only for now; Qdrant arrives in M3. No Redis (ADR-006).
+# Development services: Postgres (authoritative store) and Qdrant (vector index, rebuildable from Postgres).
+# No Redis (ADR-006).
 #
 # Credentials come from the gitignored .env next to this file (docker compose reads it automatically).
-# Start: docker compose up -d postgres     Stop: docker compose stop postgres
+# Start: docker compose up -d     Stop: docker compose stop
 services:
   postgres:
     image: postgres:16-alpine
@@ -23,5 +24,23 @@ services:
       retries: 30
     restart: unless-stopped
 
+  qdrant:
+    image: qdrant/qdrant:v1.21.0
+    environment:
+      # Every request must carry this key; without it Qdrant serves anyone who can reach the port.
+      QDRANT__SERVICE__API_KEY: ${EVOLOOP_QDRANT_API_KEY:?set EVOLOOP_QDRANT_API_KEY in .env}
+      QDRANT__TELEMETRY_DISABLED: "true"
+    ports:
+      # Loopback only, like Postgres.
+      - "127.0.0.1:${EVOLOOP_QDRANT_PORT:-56333}:6333"
+    volumes:
+      - evoloop-qdrant:/qdrant/storage
+    deploy:
+      resources:
+        limits:
+          memory: 1g  # R2: the host also runs Docker Desktop, Postgres and the sandboxes
+    restart: unless-stopped
+
 volumes:
   evoloop-pg:
+  evoloop-qdrant:

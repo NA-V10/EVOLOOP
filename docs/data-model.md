@@ -44,6 +44,9 @@ artifact tables, and tables deferred to later milestones) is listed in ADR-020.
 * **memory_snapshots (I)**: `id, items_hash, item_version_ids[]`. Records exactly what memory a run could see.
 
 ### Experience and memory
+*As built in M3 (migration `0002_m3`): one versioned `memory_items` table for the four types, `cluster_members`,
+`memory_snapshot_items`; see the deviations in ADR-022.*
+
 * **experiences**: `id, trajectory_id, kind{failure,success,inefficiency}, category, attribution{model,environment,ambiguous_task}, evidence_event_seqs[], root_cause_hypothesis, alternatives jsonb, confidence, lesson, status{hypothesis,supported,refuted}, analyzer_model_config_id, cluster_id NULL`
 * **experience_clusters**: `id, category, centroid_ref, member_count, distinct_tasks, first_seen, last_seen`
 * **knowledge_items**: `id, lineage_id, version, statement, applicability jsonb, confidence, status{active,superseded,expired,deprecated}, supersedes_id, expires_at, created_by`

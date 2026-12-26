@@ -322,3 +322,64 @@ regression test.
   `evoloop-pg` Docker volume, `var/artifacts` and `benchmarks/sealed/` privately.
 * M3 adds Qdrant: more memory on a host already running Docker Desktop, Postgres and sandboxes (R2).
 
+---
+
+## Milestone 3 report (2026-12-26)
+
+**Status: all four exit criteria met; awaiting your review.** Branch `m3-memory`, not committed yet.
+
+Verified with `python scripts/check.py`: ruff, ruff format, mypy `--strict` on 92 source files, import-linter
+(5 kept, 0 broken; new: analysis and memory cannot import the runtime), schema drift, and pytest (**658 passed,
+0 skipped**, including the Docker, Postgres and Qdrant-server tests).
+
+| Exit criterion | Status | Evidence |
+|---|---|---|
+| Golden-trajectory tests yield expected categories from the deterministic extractors | **met** | `tests/unit/analysis/test_golden_trajectories.py`: 19 hand-built trajectories (`tests/golden.py`), one or more per signal. Each must yield *exactly* its expected set of (signal, category, attribution), with no missing and no extra findings. Together they cover all 19 signals; output is deterministic and every citation names a real event. |
+| Environmental faults are not attributed to the model | **met** | Same file: in every golden with an environment signal (sandbox failure, provider failure, flaky tests, environment outcome), every non-success experience is `environment`, including model-looking findings in the same run. `attribution_for` returns `environment` for environment signals under any gate. `tests/integration/test_memory_store.py`: environment experiences are stored but never clustered into lessons. The LLM classifier cannot override the gate (`test_classifier.py`). |
+| Every consolidated item has provenance back to trajectories | **met** | The database refuses a memory item without provenance (deferred constraint trigger) and provenance to a missing source or a pilot trajectory. `test_patterns_across_tasks_become_knowledge_traceable_to_trajectories`: analyze three train runs, cluster, detect patterns, consolidate. Each semantic item traces to all three trajectories, and each episodic item to its trajectory and experiences. An item backed only by a cluster also traces through. Re-consolidation reinforces instead of duplicating. |
+| Retrieval logging works | **met** | `test_versions_snapshots_and_logged_retrieval`: every retrieval (live, snapshot-pinned, filtered) writes `core.retrieval_logs` with ranked item versions and scores in [0, 1], in order. A log naming an unknown item is refused. `test_memory_cli.py`: same through `evoloop memory search` against the Qdrant server. |
+
+**Delivered.**
+* **Analyzer** (`evoloop.analysis`): 19 deterministic extractors, the conservative attribution gate, an optional LLM
+  classifier with validated citations and capped confidence, `Analyzer.report`. It refuses pilot, sealed and
+  unfinished runs.
+* **Experience store** (`analysis/store.py`): record (once per trajectory), find, eval-only status changes,
+  incremental leader clustering, patterns (≥ 3 members, ≥ 2 tasks), failure statistics.
+* **Memory** (`evoloop.memory`): one versioned table for the four memory types, exact and near dedup, supersede,
+  retire (expire or deprecate), snapshots, `SnapshotMemoryView` for the runtime, logged retrieval with label filters,
+  trace to trajectories, reindex. Also `HashingEmbedder` and a `QdrantIndex` with one collection per type and
+  embedder.
+* **Consolidation**: episodic items from analyzed runs; semantic knowledge from patterns.
+* **Database**: migration `0002_m3` with 8 tables, guards and grants (ADR-022). The development database is migrated.
+* **Infrastructure**: Qdrant 1.21.0 in docker-compose (loopback only, API key from `.env`, 1 GB limit).
+* **CLI**: `analyze`, `experiences stats`, `memory consolidate|search|snapshot|trace|reindex`.
+
+**Sensitivity check.** Fifteen defences were removed one at a time (ADR-022 lists them). The first run missed four;
+each miss became a stronger test (snapshot ranking that passed by luck, a pattern threshold every fixture exceeded,
+cluster tracing masked by direct links, a redundant attribution branch). After that, all fifteen were caught.
+
+**Found while testing:**
+* Near-duplicate dedup merged episodic items of *different* trajectories, because their summaries were nearly equal.
+  Now only knowledge is near-deduplicated.
+* Clustering ignored inefficiencies such as policy violations; now it covers every model-attributed non-success.
+* The provenance guard accepted pilot trajectories as sources; the migration now refuses them.
+
+**Not done / known limitations:**
+* The embedder is lexical (ADR-022): paraphrases without shared words are missed. Thresholds (0.8 cluster, 0.95
+  near-dup) are tuned to it and are design parameters, not measured optima.
+* The development database holds only pilot runs, which are correctly refused, so no real experiences or memory exist
+  yet. Train-split runs start in M4.
+* The runtime does not retrieve memory yet: B1/B2 wire `SnapshotMemoryView` into the agent loop in M4. Procedural
+  and improvement items are supported by the store, but nothing produces them until M4/M5.
+* The LLM classifier has been tested with the fake provider only; no real-model analysis has been paid for.
+* Graded results come from the caller: the CLI analyzes without grades (`graded=None`), so the two grade-dependent
+  signals (`graded_failure_visible_pass`, `graded_success`) fire only where a train-split grade is passed in.
+* There is no BM25 hybrid retrieval and no HTTP API (M9). Index writes after a commit can be lost in a crash;
+  `memory reindex` repairs them.
+
+**Risks before M4:**
+* Back up the `evoloop-qdrant` volume too. It can be rebuilt from Postgres with `memory reindex`, but Postgres
+  (`evoloop-pg`), `var/artifacts` and `benchmarks/sealed/` cannot be rebuilt.
+* M4 runs real B0–B2 pilot arms: ₹100 (about $0.90 total) limits how many runs fit (R1).
+* Lessons are only as good as the extractors' coverage. Model failures that no signal covers stay invisible unless
+  the paid LLM classifier is enabled.

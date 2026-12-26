@@ -16,7 +16,20 @@ from dataclasses import dataclass
 import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 
-from evoloop.contracts.enums import RunOutcome, RunPurpose, Workload
+from evoloop.contracts.enums import (
+    AnalyzerSource,
+    Attribution,
+    ExperienceKind,
+    FailureCategory,
+    HypothesisStatus,
+    MemoryStatus,
+    MemoryType,
+    ProvenanceRelation,
+    ProvenanceSource,
+    RunOutcome,
+    RunPurpose,
+    Workload,
+)
 
 metadata = sa.MetaData()
 
@@ -236,6 +249,156 @@ def trajectory_tables(md: sa.MetaData, schema: str, purposes: tuple[RunPurpose, 
 
 core_trajectories = trajectory_tables(metadata, "core", CORE_PURPOSES)
 
+
+# ------------------------------------------------------------------ experience and memory (core, M3)
+
+LEARNING_PURPOSES = (RunPurpose.TRAIN, RunPurpose.SKILL_TRIAL)
+"""Trajectories the learning plane may learn from. Pilot runs never are (ADR-017); sealed runs cannot be reached."""
+EXPERIENCE_KINDS = tuple(ExperienceKind)
+ATTRIBUTIONS = tuple(Attribution)
+CATEGORIES = tuple(FailureCategory)
+HYPOTHESIS_STATUSES = tuple(HypothesisStatus)
+ANALYZERS = tuple(AnalyzerSource)
+MEMORY_TYPES = tuple(MemoryType)
+MEMORY_STATUSES = tuple(MemoryStatus)
+PROVENANCE_SOURCES = tuple(ProvenanceSource)
+PROVENANCE_RELATIONS = tuple(ProvenanceRelation)
+
+experiences = sa.Table(
+    "experiences",
+    metadata,
+    sa.Column("id", UUID(as_uuid=False), primary_key=True),
+    sa.Column("trajectory_id", UUID(as_uuid=False), sa.ForeignKey("core.trajectories.id"), nullable=False),
+    sa.Column("kind", sa.Text, nullable=False),
+    sa.Column("category", sa.Text, nullable=True),
+    sa.Column("attribution", sa.Text, nullable=False),
+    sa.Column("signal", sa.Text, nullable=True, comment="deterministic extractor id; NULL for the LLM classifier"),
+    sa.Column("analyzer", sa.Text, nullable=False),
+    sa.Column("analyzer_model_config_hash", sa.Text, sa.ForeignKey("core.model_configs.content_hash"), nullable=True),
+    sa.Column("confidence", sa.Float, nullable=False),
+    sa.Column("status", sa.Text, nullable=False, server_default="hypothesis"),
+    sa.Column("payload", JSONB, nullable=False, comment="Experience"),
+    _created(),
+    sa.CheckConstraint(_in("kind", EXPERIENCE_KINDS), name="ck_experiences_kind"),
+    sa.CheckConstraint("category IS NULL OR " + _in("category", CATEGORIES), name="ck_experiences_category"),
+    sa.CheckConstraint(_in("attribution", ATTRIBUTIONS), name="ck_experiences_attribution"),
+    sa.CheckConstraint(_in("analyzer", ANALYZERS), name="ck_experiences_analyzer"),
+    sa.CheckConstraint(_in("status", HYPOTHESIS_STATUSES), name="ck_experiences_status"),
+    sa.CheckConstraint("confidence >= 0 AND confidence <= 1", name="ck_experiences_confidence"),
+    sa.Index("ix_experiences_trajectory", "trajectory_id"),
+    sa.Index("ix_experiences_category", "category"),
+    schema="core",
+    comment="immutable except status, which only the eval role may change",
+)
+
+experience_clusters = sa.Table(
+    "experience_clusters",
+    metadata,
+    sa.Column("id", UUID(as_uuid=False), primary_key=True),
+    sa.Column("category", sa.Text, nullable=False),
+    sa.Column("embedder", sa.Text, nullable=False),
+    sa.Column("centroid", ARRAY(sa.Float), nullable=False, comment="embedding of the founding experience"),
+    _created(),
+    sa.CheckConstraint(_in("category", CATEGORIES), name="ck_experience_clusters_category"),
+    schema="core",
+    comment="immutable",
+)
+
+cluster_members = sa.Table(
+    "cluster_members",
+    metadata,
+    sa.Column("experience_id", UUID(as_uuid=False), sa.ForeignKey("core.experiences.id"), primary_key=True),
+    sa.Column("cluster_id", UUID(as_uuid=False), sa.ForeignKey("core.experience_clusters.id"), nullable=False),
+    sa.Column("similarity", sa.Float, nullable=False),
+    _created(),
+    sa.Index("ix_cluster_members_cluster", "cluster_id"),
+    schema="core",
+    comment="immutable; an experience joins at most one cluster",
+)
+
+memory_items = sa.Table(
+    "memory_items",
+    metadata,
+    sa.Column("id", UUID(as_uuid=False), primary_key=True, comment="one row per item version"),
+    sa.Column("lineage_id", UUID(as_uuid=False), nullable=False),
+    sa.Column("version", sa.Integer, nullable=False),
+    sa.Column("memory_type", sa.Text, nullable=False),
+    sa.Column("status", sa.Text, nullable=False, server_default="active"),
+    sa.Column("confidence", sa.Float, nullable=False),
+    sa.Column("created_by", sa.Text, nullable=False),
+    sa.Column("valid_from", sa.DateTime(timezone=True), nullable=False),
+    sa.Column("valid_to", sa.DateTime(timezone=True), nullable=True),
+    sa.Column("supersedes", UUID(as_uuid=False), sa.ForeignKey("core.memory_items.id"), nullable=True),
+    sa.Column("content_hash", sa.Text, nullable=False, comment="hash of the item content, for exact dedup"),
+    sa.Column("text", sa.Text, nullable=False, comment="rendered text: embedded, and injected into agent context"),
+    sa.Column("payload", JSONB, nullable=False, comment="MemoryItem"),
+    _created(),
+    sa.UniqueConstraint("lineage_id", "version", name="uq_memory_items_lineage_version"),
+    sa.CheckConstraint(_in("memory_type", MEMORY_TYPES), name="ck_memory_items_type"),
+    sa.CheckConstraint(_in("status", MEMORY_STATUSES), name="ck_memory_items_status"),
+    sa.CheckConstraint("version >= 1", name="ck_memory_items_version"),
+    sa.CheckConstraint("confidence >= 0 AND confidence <= 1", name="ck_memory_items_confidence"),
+    sa.CheckConstraint("valid_to IS NULL OR valid_to > valid_from", name="ck_memory_items_validity"),
+    sa.Index("ix_memory_items_type_status", "memory_type", "status"),
+    sa.Index("ix_memory_items_content", "memory_type", "content_hash"),
+    schema="core",
+    comment="immutable except status and valid_to (active -> superseded/expired/deprecated, audited)",
+)
+
+provenance_links = sa.Table(
+    "provenance_links",
+    metadata,
+    sa.Column("item_id", UUID(as_uuid=False), sa.ForeignKey("core.memory_items.id"), primary_key=True),
+    sa.Column("source_type", sa.Text, primary_key=True),
+    sa.Column("source_id", sa.Text, primary_key=True),
+    sa.Column("relation", sa.Text, primary_key=True),
+    _created(),
+    sa.CheckConstraint(_in("source_type", PROVENANCE_SOURCES), name="ck_provenance_links_source"),
+    sa.CheckConstraint(_in("relation", PROVENANCE_RELATIONS), name="ck_provenance_links_relation"),
+    schema="core",
+    comment="immutable",
+)
+
+memory_snapshots = sa.Table(
+    "memory_snapshots",
+    metadata,
+    sa.Column("id", UUID(as_uuid=False), primary_key=True),
+    sa.Column("items_hash", sa.Text, nullable=False),
+    sa.Column("item_count", sa.Integer, nullable=False),
+    _created(),
+    schema="core",
+    comment="immutable: exactly which item versions a run could see",
+)
+
+memory_snapshot_items = sa.Table(
+    "memory_snapshot_items",
+    metadata,
+    sa.Column("snapshot_id", UUID(as_uuid=False), sa.ForeignKey("core.memory_snapshots.id"), primary_key=True),
+    sa.Column("item_id", UUID(as_uuid=False), sa.ForeignKey("core.memory_items.id"), primary_key=True),
+    schema="core",
+    comment="immutable",
+)
+
+retrieval_logs = sa.Table(
+    "retrieval_logs",
+    metadata,
+    sa.Column("id", UUID(as_uuid=False), primary_key=True, comment="the retrieval_id in context_retrieved events"),
+    sa.Column("snapshot_id", UUID(as_uuid=False), sa.ForeignKey("core.memory_snapshots.id"), nullable=True),
+    sa.Column("query_text", sa.Text, nullable=False),
+    sa.Column("memory_types", ARRAY(sa.Text), nullable=False),
+    sa.Column("filters", JSONB, nullable=False, server_default=sa.text("'{}'::jsonb")),
+    sa.Column("k", sa.Integer, nullable=False),
+    sa.Column("min_score", sa.Float, nullable=False),
+    sa.Column("embedder", sa.Text, nullable=False),
+    sa.Column("item_ids", ARRAY(UUID(as_uuid=False)), nullable=False, comment="returned item versions, ranked"),
+    sa.Column("scores", ARRAY(sa.Float), nullable=False),
+    sa.Column("requested_by", sa.Text, nullable=False, server_default=sa.text("current_user")),
+    _created(),
+    sa.CheckConstraint("cardinality(item_ids) = cardinality(scores)", name="ck_retrieval_logs_lengths"),
+    schema="core",
+    comment="immutable; every retrieval is logged (KU and retrieval quality)",
+)
+
 IMMUTABLE_TABLES: tuple[str, ...] = (
     "core.model_configs",
     "core.agent_versions",
@@ -247,6 +410,13 @@ IMMUTABLE_TABLES: tuple[str, ...] = (
     "sealed.artifacts",
     "sealed.trajectory_model_configs",
     "sealed.trajectory_events",
+    "core.experience_clusters",
+    "core.cluster_members",
+    "core.provenance_links",
+    "core.memory_snapshots",
+    "core.memory_snapshot_items",
+    "core.retrieval_logs",
 )
 """Tables whose rows can never be updated or deleted (trigger ``core.reject_mutation``). Trajectories are guarded
-separately: updatable only while unfinalized, and only in their end-of-run columns."""
+separately: updatable only while unfinalized, and only in their end-of-run columns. Experiences (status only) and
+memory items (status and valid_to only) are guarded by their own triggers."""

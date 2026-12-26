@@ -7,7 +7,8 @@ Status values: Proposed → Accepted / Rejected / Superseded.
 * ADR-014 to ADR-017: **Accepted** (made during M1 implementation, 2026-12-26; listed in the M1 report for review).
 * ADR-018: **Accepted** (EvoBench pilot, 2026-12-26; listed in the M1 report for review).
 * ADR-019: **Accepted** (real-provider pilot, 2026-12-26; listed in the M1 report for review).
-* ADR-020, ADR-021: **Proposed** (M2 persistence, 2026-12-26; listed in the M2 report for review).
+* ADR-020, ADR-021: **Accepted** (M2 persistence, 2026-12-26; approved with the M2 merge).
+* ADR-022: **Proposed** (M3 analysis and memory, 2026-12-26; listed in the M3 report for review). Amends ADR-007.
 
 ---
 
@@ -53,6 +54,8 @@ is re-evaluated at M5.
 **Decision.** fastembed with `bge-small-en-v1.5` (ONNX, CPU). The model hash is recorded in the env manifest.
 **Consequences.** Deterministic and free. Retrieval quality may be below hosted embeddings, which is acceptable because
 the same embeddings are used for all configs.
+**Amended by ADR-022 (proposed):** the M3 default is a deterministic hashing embedder; fastembed stays the planned
+upgrade behind the same `Embedder` protocol.
 
 ## ADR-008 Git-backed harness store
 **Decision.** `var/harness-store` is a git repo with one branch per candidate. Commit SHAs are stored alongside content
@@ -266,3 +269,73 @@ tool output, which contain pytest timings), then the outcome, final patch, usage
 costs must all match. Unit tests show each of those differences is reported and only the listed fields are ignored.
 Replay needs the artifact root the run used (`EVOLOOP_ARTIFACT_ROOT`, default `var/artifacts`). Replays are not
 stored; they are checks, not new evidence.
+
+## ADR-022 Analysis and memory: conservative attribution, provenance in the database, a lexical embedder first
+**Context.** M3 turns trajectories into experiences and memory. Two failure modes would corrupt every later result:
+learning the wrong lesson (blaming the model for an environment fault, or trusting an LLM's self-assessment), and
+memory that cannot be traced to evidence or that differs between the runs being compared.
+**Decision.**
+* **Deterministic extractors first.** `evoloop.analysis.extractors` maps 19 signals to the fixed taxonomy. Each signal
+  has one kind, category, confidence (0.6 to 0.95) and a general lesson with no task ids, file names or code (a test
+  checks this). Edit/revert oscillation needs the diff artifacts; without them the signal is skipped, not guessed.
+* **Conservative attribution gate.** If any environment signal fires (sandbox error, provider error, environment
+  outcome, flaky tests), *every* non-success finding of that trajectory is attributed to the environment, because
+  model behaviour after an infrastructure fault is not evidence about the model. Otherwise tasks tagged
+  `under_specified` or `ambiguous` give `ambiguous_task`; otherwise `model`. Only `model` experiences are clustered
+  into lessons; the others are kept for statistics. This loses some genuine model lessons from disturbed runs, which
+  is the intended trade-off.
+* **The LLM classifier proposes, it does not decide.** Citations that name nonexistent events are dropped and a
+  diagnosis left without one is rejected. Confidence is capped at 0.7, and at 0.3 when no cited event is of a type
+  plausible for the claimed category. The classifier cannot override the gate. The prompt holds only what the agent saw
+  and the train-split grade. It is off by default; with it, the analyzer config is registered and referenced from
+  each LLM experience.
+* **Only learnable runs.** Experiences, and provenance pointing at trajectories, require finalized `train` or
+  `skill_trial` runs. The analyzer, the consolidator *and* the database triggers (`core.guard_experience`,
+  `core.guard_provenance`) all refuse pilot runs (ADR-017). Sealed runs are outside the learner's reach (ADR-020).
+* **Provenance and versioning in the database.** A deferred constraint trigger refuses any memory item without
+  provenance at commit. Provenance sources must exist. Items are immutable except `status` and `valid_to`, which
+  move only out of `active` and are audited. A new version must supersede the previous version of the same lineage
+  and type. Experiences are immutable except `status` (`hypothesis → supported | refuted`), which only the eval role
+  may change. Clusters, memberships, provenance links, snapshots and retrieval logs are append-only.
+* **Clustering and patterns.** Leader clustering within a category: an experience joins the most similar cluster
+  (cosine to the founding experience's embedding ≥ 0.8) or founds one. It is incremental and deterministic. A
+  pattern is a cluster with ≥ 3 members (non-refuted) from ≥ 2 distinct tasks. Only patterns become semantic
+  knowledge: confidence `min(0.9, 1 − 1/(1 + distinct tasks))`, provenance to the cluster (`derived_from`) and every
+  member experience (`supports`).
+* **Dedup.** An exact duplicate of an active item (normalised content hash per type) adds its evidence to the
+  existing item as `supports` links instead of a new row. Semantic and procedural items are also near-deduplicated
+  (cosine ≥ 0.95). Episodes and improvement records never are: they are distinct events, and near-dedup merged two
+  episodes of different trajectories in testing.
+* **Retrieval.** Qdrant ranks; Postgres re-reads every hit, so a lagging index can lose recall but never return a
+  retired item or stale text. Every retrieval writes `core.retrieval_logs` (query, filters, embedder, ranked item
+  versions, scores) in the same transaction. A snapshot query sees exactly the snapshot's item versions, whatever
+  their status is now; `SnapshotMemoryView` pins the runtime to one snapshot. `reindex` rebuilds Qdrant from Postgres.
+* **Embedder (amends ADR-007).** The default is `HashingEmbedder` (`hashing-v1-384`): signed feature hashing of
+  words, word bigrams and character trigrams, L2-normalised. It is deterministic with no model download and no
+  network. Its limit is that it is lexical: paraphrases with no shared words are not found, and clustering
+  thresholds are tuned to it. Collections are named per memory type *and* embedder, so a later fastembed/bge
+  embedder cannot mix vectors with it.
+* **Qdrant access.** v1.21.0 in docker-compose on 127.0.0.1 only, API key from `.env`, telemetry off, 1 GB memory
+  limit. The key travels over plain http only to a loopback address; any other URL must be https and needs a key.
+  `EVOLOOP_QDRANT_PREFIX` separates deployments and tests on one server.
+
+**Deviations from data-model.md (v0.1 draft).**
+* One `core.memory_items` table (one row per item version, the full contract in `payload`) replaces separate
+  `knowledge_items`/`skills` tables for the four memory types. Skills keep their own lifecycle tables for M4.
+* `experiences.cluster_id` became the immutable join table `cluster_members (experience_id, cluster_id,
+  similarity)`, so experiences stay immutable when they are clustered. Clusters store their centroid inline (a float
+  array) and compute counts on read.
+* `experiences.evidence_event_seqs[]` is the `evidence` list in `payload` (with notes), and `signal` names the
+  deterministic extractor.
+* `retrieval_logs` has no `trajectory_id` or `used_ids` yet: the runtime does not retrieve until M4. The
+  `context_retrieved` event already carries the `retrieval_id`, which is the log's primary key.
+* `memory_snapshots` store their items in `memory_snapshot_items` rather than an array, so that each item has a
+  foreign key.
+* Hybrid BM25 retrieval (Postgres full-text) is not implemented. Retrieval is vector search plus label filters.
+
+**Consequences.** Fifteen mutation checks (one defence removed at a time: the trajectory-level and the per-finding
+environment gate, the LLM confidence cap, the analyzer's pilot refusal, the database's pilot-provenance, provenance-
+required and experience-purpose checks, retrieval logging, the retired-item filter, the snapshot filter, episodic
+near-dedup exclusion, environment exclusion from clustering, the pattern's distinct-task threshold, tracing through
+clusters, exact dedup) each made a test fail. Retrieval costs one Postgres transaction (read plus log write) per
+query on top of the Qdrant search.

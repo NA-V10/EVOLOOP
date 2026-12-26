@@ -1,0 +1,113 @@
+{
+  "$defs": {
+    "RepositoryRef": {
+      "additionalProperties": false,
+      "properties": {
+        "commit": {
+          "pattern": "^[0-9a-f]{7,40}$",
+          "title": "Commit",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "commit"
+      ],
+      "title": "RepositoryRef",
+      "type": "object"
+    }
+  },
+  "$id": "https://evoloop.local/schemas/TaskSpec.json",
+  "additionalProperties": false,
+  "description": "The public task statement given to the agent.",
+  "properties": {
+    "benchmark": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+      "title": "Benchmark",
+      "type": "string"
+    },
+    "benchmark_version": {
+      "pattern": "^\\d+\\.\\d+\\.\\d+$",
+      "title": "Benchmark Version",
+      "type": "string"
+    },
+    "family": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+      "title": "Family",
+      "type": "string"
+    },
+    "repository": {
+      "$ref": "#/$defs/RepositoryRef"
+    },
+    "schema_version": {
+      "const": "task/1",
+      "default": "task/1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "statement_md": {
+      "maxLength": 20000,
+      "minLength": 1,
+      "title": "Statement Md",
+      "type": "string"
+    },
+    "tags": {
+      "default": [],
+      "items": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+        "type": "string"
+      },
+      "title": "Tags",
+      "type": "array"
+    },
+    "task_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+      "title": "Task Id",
+      "type": "string"
+    },
+    "visible_test_command": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Visible Test Command",
+      "type": "array"
+    },
+    "visible_test_paths": {
+      "default": [],
+      "items": {
+        "maxLength": 512,
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Visible Test Paths",
+      "type": "array"
+    }
+  },
+  "required": [
+    "task_id",
+    "benchmark",
+    "benchmark_version",
+    "repository",
+    "family",
+    "statement_md",
+    "visible_test_command"
+  ],
+  "title": "TaskSpec",
+  "type": "object"
+}

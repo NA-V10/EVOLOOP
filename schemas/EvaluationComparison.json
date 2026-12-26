@@ -1,0 +1,152 @@
+{
+  "$defs": {
+    "Decision": {
+      "enum": [
+        "promote",
+        "reject",
+        "continue"
+      ],
+      "title": "Decision",
+      "type": "string"
+    },
+    "EvalStage": {
+      "enum": [
+        "screen",
+        "confirm"
+      ],
+      "title": "EvalStage",
+      "type": "string"
+    }
+  },
+  "$id": "https://evoloop.local/schemas/EvaluationComparison.json",
+  "additionalProperties": false,
+  "description": "Paired parent-vs-child comparison on identical tasks, seeds and limits.",
+  "properties": {
+    "candidate_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+      "title": "Candidate Id",
+      "type": "string"
+    },
+    "child_run_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+      "title": "Child Run Id",
+      "type": "string"
+    },
+    "child_success": {
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Child Success",
+      "type": "number"
+    },
+    "ci_high": {
+      "maximum": 1.0,
+      "minimum": -1.0,
+      "title": "Ci High",
+      "type": "number"
+    },
+    "ci_level": {
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Ci Level",
+      "type": "number"
+    },
+    "ci_low": {
+      "maximum": 1.0,
+      "minimum": -1.0,
+      "title": "Ci Low",
+      "type": "number"
+    },
+    "comparison_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+      "title": "Comparison Id",
+      "type": "string"
+    },
+    "cost_usd": {
+      "minimum": 0.0,
+      "title": "Cost Usd",
+      "type": "number"
+    },
+    "decision": {
+      "$ref": "#/$defs/Decision"
+    },
+    "n_tasks": {
+      "minimum": 1,
+      "title": "N Tasks",
+      "type": "integer"
+    },
+    "paired_diff": {
+      "maximum": 1.0,
+      "minimum": -1.0,
+      "title": "Paired Diff",
+      "type": "number"
+    },
+    "parent_run_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+      "title": "Parent Run Id",
+      "type": "string"
+    },
+    "parent_success": {
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Parent Success",
+      "type": "number"
+    },
+    "regression_rate": {
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Regression Rate",
+      "type": "number"
+    },
+    "rule_hash": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Rule Hash",
+      "type": "string"
+    },
+    "safety_violations": {
+      "minimum": 0,
+      "title": "Safety Violations",
+      "type": "integer"
+    },
+    "split": {
+      "enum": [
+        "selection",
+        "test"
+      ],
+      "title": "Split",
+      "type": "string"
+    },
+    "stage": {
+      "$ref": "#/$defs/EvalStage"
+    }
+  },
+  "required": [
+    "comparison_id",
+    "candidate_id",
+    "stage",
+    "split",
+    "parent_run_id",
+    "child_run_id",
+    "n_tasks",
+    "parent_success",
+    "child_success",
+    "paired_diff",
+    "ci_low",
+    "ci_high",
+    "ci_level",
+    "regression_rate",
+    "safety_violations",
+    "cost_usd",
+    "decision",
+    "rule_hash"
+  ],
+  "title": "EvaluationComparison",
+  "type": "object"
+}

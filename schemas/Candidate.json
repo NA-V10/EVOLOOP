@@ -1,0 +1,265 @@
+{
+  "$defs": {
+    "ApprovalState": {
+      "enum": [
+        "not_required",
+        "pending",
+        "approved",
+        "denied"
+      ],
+      "title": "ApprovalState",
+      "type": "string"
+    },
+    "CandidateStatus": {
+      "enum": [
+        "proposed",
+        "awaiting_approval",
+        "screening",
+        "confirming",
+        "promoted",
+        "rejected",
+        "invalid"
+      ],
+      "title": "CandidateStatus",
+      "type": "string"
+    },
+    "EvaluationPlan": {
+      "additionalProperties": false,
+      "properties": {
+        "confirm_repeats": {
+          "default": 2,
+          "minimum": 1,
+          "title": "Confirm Repeats",
+          "type": "integer"
+        },
+        "screen_tasks": {
+          "default": 20,
+          "minimum": 1,
+          "title": "Screen Tasks",
+          "type": "integer"
+        },
+        "split": {
+          "const": "selection",
+          "default": "selection",
+          "title": "Split",
+          "type": "string"
+        }
+      },
+      "title": "EvaluationPlan",
+      "type": "object"
+    },
+    "FailureCategory": {
+      "enum": [
+        "planning",
+        "repo_understanding",
+        "context_retrieval",
+        "tool_selection",
+        "incorrect_modification",
+        "test_interpretation",
+        "recovery",
+        "inefficient_workflow",
+        "other"
+      ],
+      "title": "FailureCategory",
+      "type": "string"
+    },
+    "HarnessPatch": {
+      "additionalProperties": false,
+      "properties": {
+        "ops": {
+          "items": {
+            "$ref": "#/$defs/PatchOp"
+          },
+          "maxItems": 20,
+          "minItems": 1,
+          "title": "Ops",
+          "type": "array"
+        }
+      },
+      "required": [
+        "ops"
+      ],
+      "title": "HarnessPatch",
+      "type": "object"
+    },
+    "JsonValue": {},
+    "PatchOp": {
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "enum": [
+            "replace",
+            "add",
+            "remove"
+          ],
+          "title": "Op",
+          "type": "string"
+        },
+        "path": {
+          "maxLength": 256,
+          "minLength": 2,
+          "pattern": "^(/[^/]+)+$",
+          "title": "Path",
+          "type": "string"
+        },
+        "value": {
+          "$ref": "#/$defs/JsonValue",
+          "default": null
+        }
+      },
+      "required": [
+        "op",
+        "path"
+      ],
+      "title": "PatchOp",
+      "type": "object"
+    },
+    "RiskLevel": {
+      "enum": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "title": "RiskLevel",
+      "type": "string"
+    },
+    "StrategyArm": {
+      "description": "REPO improvement strategies (methodology section 6.1).",
+      "enum": [
+        "episodic_retrieval",
+        "semantic_consolidation",
+        "skill_extraction",
+        "planning_policy",
+        "tool_policy",
+        "workflow",
+        "retrieval_policy"
+      ],
+      "title": "StrategyArm",
+      "type": "string"
+    }
+  },
+  "$id": "https://evoloop.local/schemas/Candidate.json",
+  "additionalProperties": false,
+  "properties": {
+    "approval_state": {
+      "$ref": "#/$defs/ApprovalState",
+      "default": "not_required"
+    },
+    "candidate_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+      "title": "Candidate Id",
+      "type": "string"
+    },
+    "child_version_hash": {
+      "anyOf": [
+        {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Child Version Hash"
+    },
+    "choice_id": {
+      "anyOf": [
+        {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Choice Id"
+    },
+    "evaluation_plan": {
+      "$ref": "#/$defs/EvaluationPlan",
+      "default": {
+        "confirm_repeats": 2,
+        "screen_tasks": 20,
+        "split": "selection"
+      }
+    },
+    "expected_benefit": {
+      "maxLength": 4000,
+      "minLength": 1,
+      "title": "Expected Benefit",
+      "type": "string"
+    },
+    "expected_cost_usd": {
+      "minimum": 0.0,
+      "title": "Expected Cost Usd",
+      "type": "number"
+    },
+    "modification_description": {
+      "maxLength": 4000,
+      "minLength": 1,
+      "title": "Modification Description",
+      "type": "string"
+    },
+    "parent_version_hash": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Parent Version Hash",
+      "type": "string"
+    },
+    "patch": {
+      "$ref": "#/$defs/HarnessPatch"
+    },
+    "regression_risks": {
+      "default": [],
+      "items": {
+        "maxLength": 4000,
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Regression Risks",
+      "type": "array"
+    },
+    "risk_level": {
+      "$ref": "#/$defs/RiskLevel"
+    },
+    "status": {
+      "$ref": "#/$defs/CandidateStatus",
+      "default": "proposed"
+    },
+    "strategy": {
+      "$ref": "#/$defs/StrategyArm"
+    },
+    "supporting_experience_ids": {
+      "items": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Supporting Experience Ids",
+      "type": "array"
+    },
+    "target_failure_category": {
+      "$ref": "#/$defs/FailureCategory"
+    }
+  },
+  "required": [
+    "candidate_id",
+    "parent_version_hash",
+    "strategy",
+    "patch",
+    "modification_description",
+    "target_failure_category",
+    "supporting_experience_ids",
+    "expected_benefit",
+    "expected_cost_usd",
+    "risk_level"
+  ],
+  "title": "Candidate",
+  "type": "object"
+}

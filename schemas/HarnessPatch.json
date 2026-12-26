@@ -1,0 +1,54 @@
+{
+  "$defs": {
+    "JsonValue": {},
+    "PatchOp": {
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "enum": [
+            "replace",
+            "add",
+            "remove"
+          ],
+          "title": "Op",
+          "type": "string"
+        },
+        "path": {
+          "maxLength": 256,
+          "minLength": 2,
+          "pattern": "^(/[^/]+)+$",
+          "title": "Path",
+          "type": "string"
+        },
+        "value": {
+          "$ref": "#/$defs/JsonValue",
+          "default": null
+        }
+      },
+      "required": [
+        "op",
+        "path"
+      ],
+      "title": "PatchOp",
+      "type": "object"
+    }
+  },
+  "$id": "https://evoloop.local/schemas/HarnessPatch.json",
+  "additionalProperties": false,
+  "properties": {
+    "ops": {
+      "items": {
+        "$ref": "#/$defs/PatchOp"
+      },
+      "maxItems": 20,
+      "minItems": 1,
+      "title": "Ops",
+      "type": "array"
+    }
+  },
+  "required": [
+    "ops"
+  ],
+  "title": "HarnessPatch",
+  "type": "object"
+}

@@ -1,0 +1,146 @@
+{
+  "$defs": {
+    "MemoryType": {
+      "enum": [
+        "episodic",
+        "semantic",
+        "procedural",
+        "improvement"
+      ],
+      "title": "MemoryType",
+      "type": "string"
+    },
+    "RetrievalQuery": {
+      "additionalProperties": false,
+      "properties": {
+        "filters": {
+          "patternProperties": {
+            "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$": {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+              "type": "string"
+            }
+          },
+          "propertyNames": {
+            "maxLength": 128,
+            "minLength": 1
+          },
+          "title": "Filters",
+          "type": "object"
+        },
+        "k": {
+          "default": 5,
+          "maximum": 50,
+          "minimum": 1,
+          "title": "K",
+          "type": "integer"
+        },
+        "memory_types": {
+          "items": {
+            "$ref": "#/$defs/MemoryType"
+          },
+          "minItems": 1,
+          "title": "Memory Types",
+          "type": "array"
+        },
+        "min_score": {
+          "default": 0.0,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Min Score",
+          "type": "number"
+        },
+        "snapshot_id": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Snapshot Id"
+        },
+        "text": {
+          "maxLength": 8000,
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "memory_types"
+      ],
+      "title": "RetrievalQuery",
+      "type": "object"
+    },
+    "RetrievedItem": {
+      "additionalProperties": false,
+      "properties": {
+        "item_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Item Id",
+          "type": "string"
+        },
+        "memory_type": {
+          "$ref": "#/$defs/MemoryType"
+        },
+        "score": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Score",
+          "type": "number"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "item_id",
+        "version",
+        "memory_type",
+        "score"
+      ],
+      "title": "RetrievedItem",
+      "type": "object"
+    }
+  },
+  "$id": "https://evoloop.local/schemas/RetrievalResult.json",
+  "additionalProperties": false,
+  "properties": {
+    "items": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/RetrievedItem"
+      },
+      "title": "Items",
+      "type": "array"
+    },
+    "query": {
+      "$ref": "#/$defs/RetrievalQuery"
+    },
+    "retrieval_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+      "title": "Retrieval Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "retrieval_id",
+    "query"
+  ],
+  "title": "RetrievalResult",
+  "type": "object"
+}

@@ -1,0 +1,100 @@
+{
+  "$defs": {
+    "RewardComponents": {
+      "additionalProperties": false,
+      "properties": {
+        "clipped": {
+          "maximum": 1.0,
+          "minimum": -1.0,
+          "title": "Clipped",
+          "type": "number"
+        },
+        "cost_term": {
+          "title": "Cost Term",
+          "type": "number"
+        },
+        "delta_p": {
+          "maximum": 1.0,
+          "minimum": -1.0,
+          "title": "Delta P",
+          "type": "number"
+        },
+        "raw": {
+          "title": "Raw",
+          "type": "number"
+        },
+        "regression_term": {
+          "title": "Regression Term",
+          "type": "number"
+        },
+        "safety_term": {
+          "title": "Safety Term",
+          "type": "number"
+        }
+      },
+      "required": [
+        "delta_p",
+        "cost_term",
+        "regression_term",
+        "safety_term",
+        "raw",
+        "clipped"
+      ],
+      "title": "RewardComponents",
+      "type": "object"
+    }
+  },
+  "$id": "https://evoloop.local/schemas/VerifiedReward.json",
+  "additionalProperties": false,
+  "properties": {
+    "choice_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+      "title": "Choice Id",
+      "type": "string"
+    },
+    "comparison_ids": {
+      "items": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Comparison Ids",
+      "type": "array"
+    },
+    "components": {
+      "$ref": "#/$defs/RewardComponents"
+    },
+    "issuer": {
+      "const": "evaluation",
+      "default": "evaluation",
+      "title": "Issuer",
+      "type": "string"
+    },
+    "reward": {
+      "maximum": 1.0,
+      "minimum": -1.0,
+      "title": "Reward",
+      "type": "number"
+    },
+    "reward_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+      "title": "Reward Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "reward_id",
+    "choice_id",
+    "comparison_ids",
+    "reward",
+    "components"
+  ],
+  "title": "VerifiedReward",
+  "type": "object"
+}

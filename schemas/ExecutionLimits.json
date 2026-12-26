@@ -1,0 +1,42 @@
+{
+  "$id": "https://evoloop.local/schemas/ExecutionLimits.json",
+  "additionalProperties": false,
+  "description": "Per-run hard limits. Fairness-frozen: identical across all configurations of an experiment.",
+  "properties": {
+    "command_timeout_seconds": {
+      "default": 120,
+      "minimum": 1,
+      "title": "Command Timeout Seconds",
+      "type": "integer"
+    },
+    "max_steps": {
+      "maximum": 1000,
+      "minimum": 1,
+      "title": "Max Steps",
+      "type": "integer"
+    },
+    "max_tokens": {
+      "minimum": 1,
+      "title": "Max Tokens",
+      "type": "integer"
+    },
+    "max_usd": {
+      "minimum": 0.0,
+      "title": "Max Usd",
+      "type": "number"
+    },
+    "wall_seconds": {
+      "minimum": 1,
+      "title": "Wall Seconds",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "max_steps",
+    "max_tokens",
+    "wall_seconds",
+    "max_usd"
+  ],
+  "title": "ExecutionLimits",
+  "type": "object"
+}

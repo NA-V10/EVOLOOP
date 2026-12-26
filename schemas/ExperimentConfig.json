@@ -1,0 +1,490 @@
+{
+  "$defs": {
+    "Baseline": {
+      "enum": [
+        "B0",
+        "B1",
+        "B2",
+        "B3",
+        "B4",
+        "ablation"
+      ],
+      "title": "Baseline",
+      "type": "string"
+    },
+    "BenchmarkRef": {
+      "additionalProperties": false,
+      "properties": {
+        "manifest_hash": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Manifest Hash",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Name",
+          "type": "string"
+        },
+        "version": {
+          "pattern": "^\\d+\\.\\d+\\.\\d+$",
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "version",
+        "manifest_hash"
+      ],
+      "title": "BenchmarkRef",
+      "type": "object"
+    },
+    "ExecutionLimits": {
+      "additionalProperties": false,
+      "description": "Per-run hard limits. Fairness-frozen: identical across all configurations of an experiment.",
+      "properties": {
+        "command_timeout_seconds": {
+          "default": 120,
+          "minimum": 1,
+          "title": "Command Timeout Seconds",
+          "type": "integer"
+        },
+        "max_steps": {
+          "maximum": 1000,
+          "minimum": 1,
+          "title": "Max Steps",
+          "type": "integer"
+        },
+        "max_tokens": {
+          "minimum": 1,
+          "title": "Max Tokens",
+          "type": "integer"
+        },
+        "max_usd": {
+          "minimum": 0.0,
+          "title": "Max Usd",
+          "type": "number"
+        },
+        "wall_seconds": {
+          "minimum": 1,
+          "title": "Wall Seconds",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "max_steps",
+        "max_tokens",
+        "wall_seconds",
+        "max_usd"
+      ],
+      "title": "ExecutionLimits",
+      "type": "object"
+    },
+    "LearningBudget": {
+      "additionalProperties": false,
+      "properties": {
+        "learning_usd": {
+          "minimum": 0.0,
+          "title": "Learning Usd",
+          "type": "number"
+        },
+        "train_exposures": {
+          "minimum": 0,
+          "title": "Train Exposures",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "learning_usd",
+        "train_exposures"
+      ],
+      "title": "LearningBudget",
+      "type": "object"
+    },
+    "LearningConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "consolidation": {
+          "title": "Consolidation",
+          "type": "boolean"
+        },
+        "evolution": {
+          "title": "Evolution",
+          "type": "boolean"
+        },
+        "memory": {
+          "title": "Memory",
+          "type": "boolean"
+        },
+        "reflection": {
+          "title": "Reflection",
+          "type": "boolean"
+        },
+        "reward": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RewardConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "selector": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SelectorConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "reflection",
+        "memory",
+        "consolidation",
+        "evolution"
+      ],
+      "title": "LearningConfig",
+      "type": "object"
+    },
+    "PromotionRule": {
+      "additionalProperties": false,
+      "description": "Pre-registered promotion rule (methodology section 5.4). Its hash is recorded on every comparison.",
+      "properties": {
+        "bootstrap_resamples": {
+          "default": 10000,
+          "minimum": 1000,
+          "title": "Bootstrap Resamples",
+          "type": "integer"
+        },
+        "ci_level": {
+          "default": 0.9,
+          "exclusiveMaximum": 1.0,
+          "exclusiveMinimum": 0.5,
+          "title": "Ci Level",
+          "type": "number"
+        },
+        "confirm_repeats": {
+          "default": 2,
+          "minimum": 1,
+          "title": "Confirm Repeats",
+          "type": "integer"
+        },
+        "delta_min": {
+          "default": 0.03,
+          "maximum": 1.0,
+          "minimum": -1.0,
+          "title": "Delta Min",
+          "type": "number"
+        },
+        "max_regression_rate": {
+          "default": 0.1,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Max Regression Rate",
+          "type": "number"
+        },
+        "noninferiority_margin": {
+          "default": -0.02,
+          "maximum": 1.0,
+          "minimum": -1.0,
+          "title": "Noninferiority Margin",
+          "type": "number"
+        },
+        "screen_reject_below": {
+          "default": -0.05,
+          "maximum": 1.0,
+          "minimum": -1.0,
+          "title": "Screen Reject Below",
+          "type": "number"
+        },
+        "screen_tasks": {
+          "default": 20,
+          "minimum": 1,
+          "title": "Screen Tasks",
+          "type": "integer"
+        }
+      },
+      "title": "PromotionRule",
+      "type": "object"
+    },
+    "RewardAggregate": {
+      "enum": [
+        "max",
+        "mean"
+      ],
+      "title": "RewardAggregate",
+      "type": "string"
+    },
+    "RewardConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "aggregate": {
+          "$ref": "#/$defs/RewardAggregate",
+          "default": "max"
+        },
+        "lambda_cost": {
+          "default": 0.02,
+          "minimum": 0.0,
+          "title": "Lambda Cost",
+          "type": "number"
+        },
+        "lambda_regression": {
+          "default": 0.5,
+          "minimum": 0.0,
+          "title": "Lambda Regression",
+          "type": "number"
+        },
+        "lambda_safety": {
+          "default": 1.0,
+          "minimum": 0.0,
+          "title": "Lambda Safety",
+          "type": "number"
+        },
+        "reference_cost_usd": {
+          "default": 1.0,
+          "exclusiveMinimum": 0.0,
+          "title": "Reference Cost Usd",
+          "type": "number"
+        }
+      },
+      "title": "RewardConfig",
+      "type": "object"
+    },
+    "Schedule": {
+      "additionalProperties": false,
+      "properties": {
+        "candidates_per_choice": {
+          "default": 2,
+          "minimum": 1,
+          "title": "Candidates Per Choice",
+          "type": "integer"
+        },
+        "generations": {
+          "minimum": 0,
+          "title": "Generations",
+          "type": "integer"
+        },
+        "test_checkpoints": {
+          "items": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "minItems": 1,
+          "title": "Test Checkpoints",
+          "type": "array"
+        },
+        "train_batch": {
+          "minimum": 1,
+          "title": "Train Batch",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "generations",
+        "train_batch",
+        "test_checkpoints"
+      ],
+      "title": "Schedule",
+      "type": "object"
+    },
+    "SelectorAlgorithm": {
+      "enum": [
+        "uniform",
+        "lin_ts",
+        "lin_ucb",
+        "non_contextual_ts",
+        "fixed_arm"
+      ],
+      "title": "SelectorAlgorithm",
+      "type": "string"
+    },
+    "SelectorConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "algorithm": {
+          "$ref": "#/$defs/SelectorAlgorithm"
+        },
+        "arms": {
+          "default": [
+            "episodic_retrieval",
+            "semantic_consolidation",
+            "skill_extraction",
+            "planning_policy",
+            "tool_policy",
+            "workflow",
+            "retrieval_policy"
+          ],
+          "items": {
+            "$ref": "#/$defs/StrategyArm"
+          },
+          "title": "Arms",
+          "type": "array"
+        },
+        "feature_spec": {
+          "default": "repo-v1",
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Feature Spec",
+          "type": "string"
+        },
+        "fixed_arm": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StrategyArm"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "prior_variance": {
+          "default": 1.0,
+          "exclusiveMinimum": 0.0,
+          "title": "Prior Variance",
+          "type": "number"
+        },
+        "ridge": {
+          "default": 1.0,
+          "exclusiveMinimum": 0.0,
+          "title": "Ridge",
+          "type": "number"
+        },
+        "ucb_alpha": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ucb Alpha"
+        }
+      },
+      "required": [
+        "algorithm"
+      ],
+      "title": "SelectorConfig",
+      "type": "object"
+    },
+    "StrategyArm": {
+      "description": "REPO improvement strategies (methodology section 6.1).",
+      "enum": [
+        "episodic_retrieval",
+        "semantic_consolidation",
+        "skill_extraction",
+        "planning_policy",
+        "tool_policy",
+        "workflow",
+        "retrieval_policy"
+      ],
+      "title": "StrategyArm",
+      "type": "string"
+    },
+    "Workload": {
+      "enum": [
+        "coder",
+        "analyzer",
+        "skill_extractor",
+        "improver",
+        "meta_worker"
+      ],
+      "title": "Workload",
+      "type": "string"
+    }
+  },
+  "$id": "https://evoloop.local/schemas/ExperimentConfig.json",
+  "additionalProperties": false,
+  "properties": {
+    "baseline": {
+      "$ref": "#/$defs/Baseline"
+    },
+    "benchmark": {
+      "$ref": "#/$defs/BenchmarkRef"
+    },
+    "budget": {
+      "$ref": "#/$defs/LearningBudget"
+    },
+    "initial_agent_version": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Initial Agent Version",
+      "type": "string"
+    },
+    "learning": {
+      "$ref": "#/$defs/LearningConfig"
+    },
+    "limits": {
+      "$ref": "#/$defs/ExecutionLimits"
+    },
+    "models": {
+      "additionalProperties": {
+        "pattern": "^sha256:[0-9a-f]{64}$",
+        "type": "string"
+      },
+      "propertyNames": {
+        "$ref": "#/$defs/Workload"
+      },
+      "title": "Models",
+      "type": "object"
+    },
+    "name": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+      "title": "Name",
+      "type": "string"
+    },
+    "promotion": {
+      "$ref": "#/$defs/PromotionRule",
+      "default": {
+        "bootstrap_resamples": 10000,
+        "ci_level": 0.9,
+        "confirm_repeats": 2,
+        "delta_min": 0.03,
+        "max_regression_rate": 0.1,
+        "noninferiority_margin": -0.02,
+        "screen_reject_below": -0.05,
+        "screen_tasks": 20
+      }
+    },
+    "schedule": {
+      "$ref": "#/$defs/Schedule"
+    },
+    "schema_version": {
+      "const": "experiment/1",
+      "default": "experiment/1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "seed": {
+      "title": "Seed",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "name",
+    "baseline",
+    "seed",
+    "benchmark",
+    "initial_agent_version",
+    "models",
+    "limits",
+    "budget",
+    "schedule",
+    "learning"
+  ],
+  "title": "ExperimentConfig",
+  "type": "object"
+}

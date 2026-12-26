@@ -1,0 +1,34 @@
+# B3: Evolution with uniform (non-adaptive) strategy selection.
+# EXAMPLE config: placeholder numbers, fake models and the dummy benchmark. Real values are fixed
+# after the M1 budget pilot and M8 calibration, then pre-registered.
+schema_version: experiment/1
+name: b3-example-seed1
+baseline: B3
+seed: 1
+benchmark: {name: evobench-dummy, version: "0.0.0", manifest_hash: "sha256:23385e526770df9ec7174c72e9f471f0eb913c06e9ee1f2f0cfa01bbec77c61d"}
+initial_agent_version: "sha256:fc4c99d03d3625c75714e854a47c22b66ef2e24e1d3e0767682c13eae7c963e5"
+models:
+  coder: "sha256:77bc4a95c67b64ce7fa667f6ff6c7f9bc925a09f0ab994e141c37a74525812ff"
+  analyzer: "sha256:04c24a65bc05335c9f5abe7647461ac010eaa979a0cd51191a45bf8375d33b63"
+  skill_extractor: "sha256:3b662a9ffb0a95437024ed16895b7717e34ff02b6c4dfd593170174c1364cf52"
+  improver: "sha256:3a0577192f3b1be35a04e2852828d57cfc60f31a3b512f1aa089f43739cb01df"
+  meta_worker: "sha256:4c441103cb536d01d4afba1899b4f1fffd775558672f2c32cb8537a085b18895"
+limits: {max_steps: 40, max_tokens: 200000, wall_seconds: 600, max_usd: 0.5, command_timeout_seconds: 120}
+budget: {learning_usd: 150.0, train_exposures: 600}
+schedule: {generations: 12, train_batch: 50, candidates_per_choice: 2, test_checkpoints: [0, 4, 8, 12]}
+promotion:
+  screen_tasks: 20
+  screen_reject_below: -0.05
+  delta_min: 0.03
+  noninferiority_margin: -0.02
+  max_regression_rate: 0.10
+  confirm_repeats: 2
+  ci_level: 0.90
+  bootstrap_resamples: 10000
+learning:
+  reflection: true
+  memory: true
+  consolidation: true
+  evolution: true
+  selector: {algorithm: uniform, feature_spec: repo-v1}
+  reward: {lambda_cost: 0.02, lambda_regression: 0.5, lambda_safety: 1.0, aggregate: max, reference_cost_usd: 1.0}

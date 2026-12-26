@@ -1,0 +1,1013 @@
+{
+  "$defs": {
+    "ContextRetrieved": {
+      "additionalProperties": false,
+      "properties": {
+        "item_ids": {
+          "default": [],
+          "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+            "type": "string"
+          },
+          "title": "Item Ids",
+          "type": "array"
+        },
+        "retrieval_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Retrieval Id",
+          "type": "string"
+        },
+        "seq": {
+          "minimum": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "summary": {
+          "default": "",
+          "maxLength": 280,
+          "title": "Summary",
+          "type": "string"
+        },
+        "trajectory_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Trajectory Id",
+          "type": "string"
+        },
+        "ts": {
+          "format": "date-time",
+          "title": "Ts",
+          "type": "string"
+        },
+        "type": {
+          "const": "context_retrieved",
+          "default": "context_retrieved",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "trajectory_id",
+        "seq",
+        "ts",
+        "retrieval_id"
+      ],
+      "title": "ContextRetrieved",
+      "type": "object"
+    },
+    "ErrorEncountered": {
+      "additionalProperties": false,
+      "properties": {
+        "message": {
+          "maxLength": 2000,
+          "title": "Message",
+          "type": "string"
+        },
+        "seq": {
+          "minimum": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "source": {
+          "enum": [
+            "agent",
+            "tool",
+            "sandbox",
+            "provider"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "summary": {
+          "default": "",
+          "maxLength": 280,
+          "title": "Summary",
+          "type": "string"
+        },
+        "trajectory_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Trajectory Id",
+          "type": "string"
+        },
+        "ts": {
+          "format": "date-time",
+          "title": "Ts",
+          "type": "string"
+        },
+        "type": {
+          "const": "error_encountered",
+          "default": "error_encountered",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "trajectory_id",
+        "seq",
+        "ts",
+        "source",
+        "message"
+      ],
+      "title": "ErrorEncountered",
+      "type": "object"
+    },
+    "FileModified": {
+      "additionalProperties": false,
+      "properties": {
+        "diff_ref": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Diff Ref",
+          "type": "string"
+        },
+        "lines_added": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Lines Added",
+          "type": "integer"
+        },
+        "lines_removed": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Lines Removed",
+          "type": "integer"
+        },
+        "path": {
+          "maxLength": 512,
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "seq": {
+          "minimum": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "summary": {
+          "default": "",
+          "maxLength": 280,
+          "title": "Summary",
+          "type": "string"
+        },
+        "trajectory_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Trajectory Id",
+          "type": "string"
+        },
+        "ts": {
+          "format": "date-time",
+          "title": "Ts",
+          "type": "string"
+        },
+        "type": {
+          "const": "file_modified",
+          "default": "file_modified",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "trajectory_id",
+        "seq",
+        "ts",
+        "path",
+        "diff_ref"
+      ],
+      "title": "FileModified",
+      "type": "object"
+    },
+    "ModelCalled": {
+      "additionalProperties": false,
+      "properties": {
+        "cost_usd": {
+          "minimum": 0.0,
+          "title": "Cost Usd",
+          "type": "number"
+        },
+        "latency_ms": {
+          "minimum": 0.0,
+          "title": "Latency Ms",
+          "type": "number"
+        },
+        "model_id_reported": {
+          "title": "Model Id Reported",
+          "type": "string"
+        },
+        "seq": {
+          "minimum": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "summary": {
+          "default": "",
+          "maxLength": 280,
+          "title": "Summary",
+          "type": "string"
+        },
+        "trajectory_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Trajectory Id",
+          "type": "string"
+        },
+        "ts": {
+          "format": "date-time",
+          "title": "Ts",
+          "type": "string"
+        },
+        "type": {
+          "const": "model_call",
+          "default": "model_call",
+          "title": "Type",
+          "type": "string"
+        },
+        "usage": {
+          "$ref": "#/$defs/Usage"
+        },
+        "workload": {
+          "$ref": "#/$defs/Workload"
+        }
+      },
+      "required": [
+        "trajectory_id",
+        "seq",
+        "ts",
+        "workload",
+        "model_id_reported",
+        "usage",
+        "latency_ms",
+        "cost_usd"
+      ],
+      "title": "ModelCalled",
+      "type": "object"
+    },
+    "PlanCreated": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "minimum": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "steps": {
+          "items": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Steps",
+          "type": "array"
+        },
+        "summary": {
+          "default": "",
+          "maxLength": 280,
+          "title": "Summary",
+          "type": "string"
+        },
+        "trajectory_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Trajectory Id",
+          "type": "string"
+        },
+        "ts": {
+          "format": "date-time",
+          "title": "Ts",
+          "type": "string"
+        },
+        "type": {
+          "const": "plan_created",
+          "default": "plan_created",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "trajectory_id",
+        "seq",
+        "ts",
+        "steps"
+      ],
+      "title": "PlanCreated",
+      "type": "object"
+    },
+    "RecoveryAttempted": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "minimum": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "strategy": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Strategy",
+          "type": "string"
+        },
+        "summary": {
+          "default": "",
+          "maxLength": 280,
+          "title": "Summary",
+          "type": "string"
+        },
+        "trajectory_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Trajectory Id",
+          "type": "string"
+        },
+        "ts": {
+          "format": "date-time",
+          "title": "Ts",
+          "type": "string"
+        },
+        "type": {
+          "const": "recovery_attempted",
+          "default": "recovery_attempted",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "trajectory_id",
+        "seq",
+        "ts",
+        "strategy"
+      ],
+      "title": "RecoveryAttempted",
+      "type": "object"
+    },
+    "RunOutcome": {
+      "description": "How a run *terminated*. Pass/fail is decided only by the grader (TaskEvaluation.passed).",
+      "enum": [
+        "finished",
+        "agent_error",
+        "env_error",
+        "budget_exceeded",
+        "safety_stop"
+      ],
+      "title": "RunOutcome",
+      "type": "string"
+    },
+    "SkillInvoked": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "minimum": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "skill_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Skill Id",
+          "type": "string"
+        },
+        "skill_version": {
+          "minimum": 1,
+          "title": "Skill Version",
+          "type": "integer"
+        },
+        "summary": {
+          "default": "",
+          "maxLength": 280,
+          "title": "Summary",
+          "type": "string"
+        },
+        "trajectory_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Trajectory Id",
+          "type": "string"
+        },
+        "ts": {
+          "format": "date-time",
+          "title": "Ts",
+          "type": "string"
+        },
+        "type": {
+          "const": "skill_invoked",
+          "default": "skill_invoked",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "trajectory_id",
+        "seq",
+        "ts",
+        "skill_id",
+        "skill_version"
+      ],
+      "title": "SkillInvoked",
+      "type": "object"
+    },
+    "TaskCompleted": {
+      "additionalProperties": false,
+      "properties": {
+        "final_patch_ref": {
+          "anyOf": [
+            {
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Final Patch Ref"
+        },
+        "outcome": {
+          "$ref": "#/$defs/RunOutcome"
+        },
+        "seq": {
+          "minimum": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "summary": {
+          "default": "",
+          "maxLength": 280,
+          "title": "Summary",
+          "type": "string"
+        },
+        "trajectory_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Trajectory Id",
+          "type": "string"
+        },
+        "ts": {
+          "format": "date-time",
+          "title": "Ts",
+          "type": "string"
+        },
+        "type": {
+          "const": "task_completed",
+          "default": "task_completed",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "trajectory_id",
+        "seq",
+        "ts",
+        "outcome"
+      ],
+      "title": "TaskCompleted",
+      "type": "object"
+    },
+    "TaskReceived": {
+      "additionalProperties": false,
+      "properties": {
+        "agent_version_hash": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Agent Version Hash",
+          "type": "string"
+        },
+        "seq": {
+          "minimum": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "summary": {
+          "default": "",
+          "maxLength": 280,
+          "title": "Summary",
+          "type": "string"
+        },
+        "task_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Task Id",
+          "type": "string"
+        },
+        "trajectory_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Trajectory Id",
+          "type": "string"
+        },
+        "ts": {
+          "format": "date-time",
+          "title": "Ts",
+          "type": "string"
+        },
+        "type": {
+          "const": "task_received",
+          "default": "task_received",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "trajectory_id",
+        "seq",
+        "ts",
+        "task_id",
+        "agent_version_hash"
+      ],
+      "title": "TaskReceived",
+      "type": "object"
+    },
+    "TestExecuted": {
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Command",
+          "type": "array"
+        },
+        "scope": {
+          "const": "visible",
+          "default": "visible",
+          "title": "Scope",
+          "type": "string"
+        },
+        "seq": {
+          "minimum": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "summary": {
+          "default": "",
+          "maxLength": 280,
+          "title": "Summary",
+          "type": "string"
+        },
+        "trajectory_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Trajectory Id",
+          "type": "string"
+        },
+        "ts": {
+          "format": "date-time",
+          "title": "Ts",
+          "type": "string"
+        },
+        "type": {
+          "const": "test_executed",
+          "default": "test_executed",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "trajectory_id",
+        "seq",
+        "ts",
+        "command"
+      ],
+      "title": "TestExecuted",
+      "type": "object"
+    },
+    "TestResultReceived": {
+      "additionalProperties": false,
+      "properties": {
+        "errors": {
+          "minimum": 0,
+          "title": "Errors",
+          "type": "integer"
+        },
+        "failed": {
+          "minimum": 0,
+          "title": "Failed",
+          "type": "integer"
+        },
+        "passed": {
+          "minimum": 0,
+          "title": "Passed",
+          "type": "integer"
+        },
+        "report_ref": {
+          "anyOf": [
+            {
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Report Ref"
+        },
+        "seq": {
+          "minimum": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "summary": {
+          "default": "",
+          "maxLength": 280,
+          "title": "Summary",
+          "type": "string"
+        },
+        "trajectory_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Trajectory Id",
+          "type": "string"
+        },
+        "ts": {
+          "format": "date-time",
+          "title": "Ts",
+          "type": "string"
+        },
+        "type": {
+          "const": "test_result",
+          "default": "test_result",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "trajectory_id",
+        "seq",
+        "ts",
+        "passed",
+        "failed",
+        "errors"
+      ],
+      "title": "TestResultReceived",
+      "type": "object"
+    },
+    "ToolInvoked": {
+      "additionalProperties": false,
+      "properties": {
+        "arguments_preview": {
+          "default": "",
+          "maxLength": 2000,
+          "title": "Arguments Preview",
+          "type": "string"
+        },
+        "arguments_ref": {
+          "anyOf": [
+            {
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Arguments Ref"
+        },
+        "call_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Call Id",
+          "type": "string"
+        },
+        "seq": {
+          "minimum": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "summary": {
+          "default": "",
+          "maxLength": 280,
+          "title": "Summary",
+          "type": "string"
+        },
+        "tool": {
+          "enum": [
+            "list_dir",
+            "read_file",
+            "search",
+            "apply_edit",
+            "write_file",
+            "run_command",
+            "run_tests",
+            "git_status",
+            "git_diff",
+            "invoke_skill",
+            "finish"
+          ],
+          "title": "Tool",
+          "type": "string"
+        },
+        "trajectory_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Trajectory Id",
+          "type": "string"
+        },
+        "ts": {
+          "format": "date-time",
+          "title": "Ts",
+          "type": "string"
+        },
+        "type": {
+          "const": "tool_invoked",
+          "default": "tool_invoked",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "trajectory_id",
+        "seq",
+        "ts",
+        "call_id",
+        "tool"
+      ],
+      "title": "ToolInvoked",
+      "type": "object"
+    },
+    "ToolResponseReceived": {
+      "additionalProperties": false,
+      "properties": {
+        "call_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Call Id",
+          "type": "string"
+        },
+        "duration_ms": {
+          "default": 0.0,
+          "minimum": 0.0,
+          "title": "Duration Ms",
+          "type": "number"
+        },
+        "exit_code": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Exit Code"
+        },
+        "output_ref": {
+          "anyOf": [
+            {
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Output Ref"
+        },
+        "seq": {
+          "minimum": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "summary": {
+          "default": "",
+          "maxLength": 280,
+          "title": "Summary",
+          "type": "string"
+        },
+        "trajectory_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Trajectory Id",
+          "type": "string"
+        },
+        "truncated": {
+          "default": false,
+          "title": "Truncated",
+          "type": "boolean"
+        },
+        "ts": {
+          "format": "date-time",
+          "title": "Ts",
+          "type": "string"
+        },
+        "type": {
+          "const": "tool_response",
+          "default": "tool_response",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "trajectory_id",
+        "seq",
+        "ts",
+        "call_id"
+      ],
+      "title": "ToolResponseReceived",
+      "type": "object"
+    },
+    "ToolSelected": {
+      "additionalProperties": false,
+      "properties": {
+        "call_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Call Id",
+          "type": "string"
+        },
+        "rationale": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Rationale",
+          "type": "string"
+        },
+        "seq": {
+          "minimum": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "summary": {
+          "default": "",
+          "maxLength": 280,
+          "title": "Summary",
+          "type": "string"
+        },
+        "tool": {
+          "enum": [
+            "list_dir",
+            "read_file",
+            "search",
+            "apply_edit",
+            "write_file",
+            "run_command",
+            "run_tests",
+            "git_status",
+            "git_diff",
+            "invoke_skill",
+            "finish"
+          ],
+          "title": "Tool",
+          "type": "string"
+        },
+        "trajectory_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Trajectory Id",
+          "type": "string"
+        },
+        "ts": {
+          "format": "date-time",
+          "title": "Ts",
+          "type": "string"
+        },
+        "type": {
+          "const": "tool_selected",
+          "default": "tool_selected",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "trajectory_id",
+        "seq",
+        "ts",
+        "call_id",
+        "tool",
+        "rationale"
+      ],
+      "title": "ToolSelected",
+      "type": "object"
+    },
+    "Usage": {
+      "additionalProperties": false,
+      "properties": {
+        "cached_tokens": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Cached Tokens",
+          "type": "integer"
+        },
+        "completion_tokens": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Completion Tokens",
+          "type": "integer"
+        },
+        "prompt_tokens": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Prompt Tokens",
+          "type": "integer"
+        },
+        "reasoning_tokens": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Reasoning Tokens",
+          "type": "integer"
+        }
+      },
+      "title": "Usage",
+      "type": "object"
+    },
+    "Workload": {
+      "enum": [
+        "coder",
+        "analyzer",
+        "skill_extractor",
+        "improver",
+        "meta_worker"
+      ],
+      "title": "Workload",
+      "type": "string"
+    }
+  },
+  "$id": "https://evoloop.local/schemas/TrajectoryEvent.json",
+  "discriminator": {
+    "mapping": {
+      "context_retrieved": "#/$defs/ContextRetrieved",
+      "error_encountered": "#/$defs/ErrorEncountered",
+      "file_modified": "#/$defs/FileModified",
+      "model_call": "#/$defs/ModelCalled",
+      "plan_created": "#/$defs/PlanCreated",
+      "recovery_attempted": "#/$defs/RecoveryAttempted",
+      "skill_invoked": "#/$defs/SkillInvoked",
+      "task_completed": "#/$defs/TaskCompleted",
+      "task_received": "#/$defs/TaskReceived",
+      "test_executed": "#/$defs/TestExecuted",
+      "test_result": "#/$defs/TestResultReceived",
+      "tool_invoked": "#/$defs/ToolInvoked",
+      "tool_response": "#/$defs/ToolResponseReceived",
+      "tool_selected": "#/$defs/ToolSelected"
+    },
+    "propertyName": "type"
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/TaskReceived"
+    },
+    {
+      "$ref": "#/$defs/ContextRetrieved"
+    },
+    {
+      "$ref": "#/$defs/PlanCreated"
+    },
+    {
+      "$ref": "#/$defs/ToolSelected"
+    },
+    {
+      "$ref": "#/$defs/ToolInvoked"
+    },
+    {
+      "$ref": "#/$defs/ToolResponseReceived"
+    },
+    {
+      "$ref": "#/$defs/FileModified"
+    },
+    {
+      "$ref": "#/$defs/TestExecuted"
+    },
+    {
+      "$ref": "#/$defs/TestResultReceived"
+    },
+    {
+      "$ref": "#/$defs/ErrorEncountered"
+    },
+    {
+      "$ref": "#/$defs/RecoveryAttempted"
+    },
+    {
+      "$ref": "#/$defs/ModelCalled"
+    },
+    {
+      "$ref": "#/$defs/SkillInvoked"
+    },
+    {
+      "$ref": "#/$defs/TaskCompleted"
+    }
+  ]
+}

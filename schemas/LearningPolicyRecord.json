@@ -1,0 +1,84 @@
+{
+  "$defs": {
+    "SelectorAlgorithm": {
+      "enum": [
+        "uniform",
+        "lin_ts",
+        "lin_ucb",
+        "non_contextual_ts",
+        "fixed_arm"
+      ],
+      "title": "SelectorAlgorithm",
+      "type": "string"
+    }
+  },
+  "$id": "https://evoloop.local/schemas/LearningPolicyRecord.json",
+  "additionalProperties": false,
+  "properties": {
+    "algorithm": {
+      "$ref": "#/$defs/SelectorAlgorithm"
+    },
+    "family": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+      "title": "Family",
+      "type": "string"
+    },
+    "feature_spec": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+      "title": "Feature Spec",
+      "type": "string"
+    },
+    "hyperparams": {
+      "additionalProperties": true,
+      "title": "Hyperparams",
+      "type": "object"
+    },
+    "parent_id": {
+      "anyOf": [
+        {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Parent Id"
+    },
+    "policy_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+      "title": "Policy Id",
+      "type": "string"
+    },
+    "state_hash": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "State Hash",
+      "type": "string"
+    },
+    "version": {
+      "minimum": 1,
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "policy_id",
+    "family",
+    "version",
+    "algorithm",
+    "hyperparams",
+    "feature_spec",
+    "state_hash"
+  ],
+  "title": "LearningPolicyRecord",
+  "type": "object"
+}

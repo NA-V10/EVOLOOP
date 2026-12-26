@@ -1,0 +1,9 @@
+# Deterministic fake model for M0/M1 tests. Replace with a pinned real model once the provider is decided.
+schema_version: model/1
+workload: coder
+provider: fake
+model_id: fake-deterministic-1
+temperature: 0.0
+max_output_tokens: 4096
+seed: 0
+pricing: {version: fake-zero-2026-12, usd_per_mtok_prompt: 0.0, usd_per_mtok_completion: 0.0, usd_per_mtok_cached: 0.0}

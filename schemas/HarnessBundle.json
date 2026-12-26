@@ -1,0 +1,405 @@
+{
+  "$defs": {
+    "CommandPolicy": {
+      "additionalProperties": false,
+      "description": "Executables the agent may run inside the sandbox. Changes are HIGH risk (human approval).",
+      "properties": {
+        "allowed_executables": {
+          "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+            "type": "string"
+          },
+          "maxItems": 40,
+          "minItems": 1,
+          "title": "Allowed Executables",
+          "type": "array"
+        },
+        "deny_patterns": {
+          "default": [],
+          "items": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Deny Patterns",
+          "type": "array"
+        }
+      },
+      "required": [
+        "allowed_executables"
+      ],
+      "title": "CommandPolicy",
+      "type": "object"
+    },
+    "Instructions": {
+      "additionalProperties": false,
+      "properties": {
+        "lessons": {
+          "default": [],
+          "items": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 20,
+          "title": "Lessons",
+          "type": "array"
+        },
+        "system": {
+          "maxLength": 8000,
+          "minLength": 1,
+          "title": "System",
+          "type": "string"
+        }
+      },
+      "required": [
+        "system"
+      ],
+      "title": "Instructions",
+      "type": "object"
+    },
+    "Phase": {
+      "additionalProperties": false,
+      "properties": {
+        "max_steps": {
+          "maximum": 200,
+          "minimum": 1,
+          "title": "Max Steps",
+          "type": "integer"
+        },
+        "name": {
+          "enum": [
+            "orient",
+            "retrieve",
+            "plan",
+            "act",
+            "verify",
+            "reflect",
+            "finish"
+          ],
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "max_steps"
+      ],
+      "title": "Phase",
+      "type": "object"
+    },
+    "PlanningPolicy": {
+      "additionalProperties": false,
+      "properties": {
+        "max_plan_steps": {
+          "default": 8,
+          "maximum": 30,
+          "minimum": 1,
+          "title": "Max Plan Steps",
+          "type": "integer"
+        },
+        "plan_format": {
+          "default": "numbered",
+          "enum": [
+            "numbered",
+            "bullets",
+            "none"
+          ],
+          "title": "Plan Format",
+          "type": "string"
+        },
+        "replan_after_steps": {
+          "anyOf": [
+            {
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Replan After Steps"
+        },
+        "replan_on_test_failure": {
+          "default": true,
+          "title": "Replan On Test Failure",
+          "type": "boolean"
+        },
+        "require_plan": {
+          "default": true,
+          "title": "Require Plan",
+          "type": "boolean"
+        }
+      },
+      "title": "PlanningPolicy",
+      "type": "object"
+    },
+    "RetrievalChannel": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "default": false,
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "filters": {
+          "patternProperties": {
+            "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$": {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+              "type": "string"
+            }
+          },
+          "propertyNames": {
+            "maxLength": 128,
+            "minLength": 1
+          },
+          "title": "Filters",
+          "type": "object"
+        },
+        "k": {
+          "default": 0,
+          "maximum": 20,
+          "minimum": 0,
+          "title": "K",
+          "type": "integer"
+        },
+        "min_score": {
+          "default": 0.0,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Min Score",
+          "type": "number"
+        }
+      },
+      "title": "RetrievalChannel",
+      "type": "object"
+    },
+    "RetrievalPolicy": {
+      "additionalProperties": false,
+      "description": "Which memory the *agent* sees at run time. Improvement memory is learning-plane only.",
+      "properties": {
+        "episodic": {
+          "$ref": "#/$defs/RetrievalChannel",
+          "default": {
+            "enabled": false,
+            "filters": {},
+            "k": 0,
+            "min_score": 0.0
+          }
+        },
+        "injection_format": {
+          "default": "bulleted",
+          "enum": [
+            "bulleted",
+            "xml"
+          ],
+          "title": "Injection Format",
+          "type": "string"
+        },
+        "procedural": {
+          "$ref": "#/$defs/RetrievalChannel",
+          "default": {
+            "enabled": false,
+            "filters": {},
+            "k": 0,
+            "min_score": 0.0
+          }
+        },
+        "semantic": {
+          "$ref": "#/$defs/RetrievalChannel",
+          "default": {
+            "enabled": false,
+            "filters": {},
+            "k": 0,
+            "min_score": 0.0
+          }
+        }
+      },
+      "title": "RetrievalPolicy",
+      "type": "object"
+    },
+    "SkillLibraryRef": {
+      "additionalProperties": false,
+      "properties": {
+        "snapshot_id": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Snapshot Id"
+        }
+      },
+      "title": "SkillLibraryRef",
+      "type": "object"
+    },
+    "ToolPolicy": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "items": {
+            "enum": [
+              "list_dir",
+              "read_file",
+              "search",
+              "apply_edit",
+              "write_file",
+              "run_command",
+              "run_tests",
+              "git_status",
+              "git_diff",
+              "invoke_skill",
+              "finish"
+            ],
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Enabled",
+          "type": "array"
+        },
+        "guidance": {
+          "additionalProperties": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "propertyNames": {
+            "enum": [
+              "list_dir",
+              "read_file",
+              "search",
+              "apply_edit",
+              "write_file",
+              "run_command",
+              "run_tests",
+              "git_status",
+              "git_diff",
+              "invoke_skill",
+              "finish"
+            ]
+          },
+          "title": "Guidance",
+          "type": "object"
+        },
+        "permissions": {
+          "$ref": "#/$defs/CommandPolicy"
+        },
+        "preference_order": {
+          "default": [],
+          "items": {
+            "enum": [
+              "list_dir",
+              "read_file",
+              "search",
+              "apply_edit",
+              "write_file",
+              "run_command",
+              "run_tests",
+              "git_status",
+              "git_diff",
+              "invoke_skill",
+              "finish"
+            ],
+            "type": "string"
+          },
+          "title": "Preference Order",
+          "type": "array"
+        }
+      },
+      "required": [
+        "enabled",
+        "permissions"
+      ],
+      "title": "ToolPolicy",
+      "type": "object"
+    },
+    "WorkflowConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "max_reflections": {
+          "default": 0,
+          "maximum": 3,
+          "minimum": 0,
+          "title": "Max Reflections",
+          "type": "integer"
+        },
+        "phases": {
+          "items": {
+            "$ref": "#/$defs/Phase"
+          },
+          "minItems": 1,
+          "title": "Phases",
+          "type": "array"
+        },
+        "reflect_on_failure": {
+          "default": false,
+          "title": "Reflect On Failure",
+          "type": "boolean"
+        },
+        "verify_before_finish": {
+          "default": true,
+          "title": "Verify Before Finish",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "phases"
+      ],
+      "title": "WorkflowConfig",
+      "type": "object"
+    }
+  },
+  "$id": "https://evoloop.local/schemas/HarnessBundle.json",
+  "additionalProperties": false,
+  "properties": {
+    "instructions": {
+      "$ref": "#/$defs/Instructions"
+    },
+    "planning": {
+      "$ref": "#/$defs/PlanningPolicy"
+    },
+    "retrieval": {
+      "$ref": "#/$defs/RetrievalPolicy"
+    },
+    "schema_version": {
+      "const": "harness/1",
+      "default": "harness/1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "skills": {
+      "$ref": "#/$defs/SkillLibraryRef",
+      "default": {
+        "snapshot_id": null
+      }
+    },
+    "tools": {
+      "$ref": "#/$defs/ToolPolicy"
+    },
+    "workflow": {
+      "$ref": "#/$defs/WorkflowConfig"
+    }
+  },
+  "required": [
+    "instructions",
+    "planning",
+    "tools",
+    "retrieval",
+    "workflow"
+  ],
+  "title": "HarnessBundle",
+  "type": "object"
+}

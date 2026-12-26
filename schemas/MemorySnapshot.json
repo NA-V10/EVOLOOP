@@ -1,0 +1,46 @@
+{
+  "$id": "https://evoloop.local/schemas/MemorySnapshot.json",
+  "additionalProperties": false,
+  "properties": {
+    "item_count": {
+      "minimum": 0,
+      "title": "Item Count",
+      "type": "integer"
+    },
+    "item_versions": {
+      "items": {
+        "maxItems": 2,
+        "minItems": 2,
+        "prefixItems": [
+          {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+            "type": "string"
+          },
+          {
+            "minimum": 1,
+            "type": "integer"
+          }
+        ],
+        "type": "array"
+      },
+      "title": "Item Versions",
+      "type": "array"
+    },
+    "snapshot_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+      "title": "Snapshot Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "snapshot_id",
+    "item_versions",
+    "item_count"
+  ],
+  "title": "MemorySnapshot",
+  "type": "object"
+}

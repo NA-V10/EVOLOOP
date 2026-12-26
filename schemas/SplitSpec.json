@@ -1,0 +1,69 @@
+{
+  "$defs": {
+    "SplitFractions": {
+      "additionalProperties": false,
+      "description": "Target fractions of tasks per split (achieved approximately, because whole repositories are assigned).",
+      "properties": {
+        "selection": {
+          "default": 0.2,
+          "exclusiveMaximum": 1.0,
+          "exclusiveMinimum": 0.0,
+          "title": "Selection",
+          "type": "number"
+        },
+        "test": {
+          "default": 0.42,
+          "exclusiveMaximum": 1.0,
+          "exclusiveMinimum": 0.0,
+          "title": "Test",
+          "type": "number"
+        },
+        "train": {
+          "default": 0.38,
+          "exclusiveMaximum": 1.0,
+          "exclusiveMinimum": 0.0,
+          "title": "Train",
+          "type": "number"
+        }
+      },
+      "title": "SplitFractions",
+      "type": "object"
+    }
+  },
+  "$id": "https://evoloop.local/schemas/SplitSpec.json",
+  "additionalProperties": false,
+  "properties": {
+    "fractions": {
+      "$ref": "#/$defs/SplitFractions",
+      "default": {
+        "selection": 0.2,
+        "test": 0.42,
+        "train": 0.38
+      }
+    },
+    "heldout_family": {
+      "anyOf": [
+        {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Heldout Family"
+    },
+    "seed": {
+      "title": "Seed",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "seed"
+  ],
+  "title": "SplitSpec",
+  "type": "object"
+}

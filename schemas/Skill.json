@@ -1,0 +1,265 @@
+{
+  "$defs": {
+    "FailureCategory": {
+      "enum": [
+        "planning",
+        "repo_understanding",
+        "context_retrieval",
+        "tool_selection",
+        "incorrect_modification",
+        "test_interpretation",
+        "recovery",
+        "inefficient_workflow",
+        "other"
+      ],
+      "title": "FailureCategory",
+      "type": "string"
+    },
+    "ProvenanceRef": {
+      "additionalProperties": false,
+      "properties": {
+        "relation": {
+          "$ref": "#/$defs/ProvenanceRelation",
+          "default": "derived_from"
+        },
+        "source_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Source Id",
+          "type": "string"
+        },
+        "source_type": {
+          "$ref": "#/$defs/ProvenanceSource"
+        }
+      },
+      "required": [
+        "source_type",
+        "source_id"
+      ],
+      "title": "ProvenanceRef",
+      "type": "object"
+    },
+    "ProvenanceRelation": {
+      "enum": [
+        "derived_from",
+        "supports",
+        "contradicts"
+      ],
+      "title": "ProvenanceRelation",
+      "type": "string"
+    },
+    "ProvenanceSource": {
+      "enum": [
+        "trajectory",
+        "experience",
+        "cluster",
+        "knowledge",
+        "skill",
+        "candidate",
+        "improvement_episode"
+      ],
+      "title": "ProvenanceSource",
+      "type": "string"
+    },
+    "SkillStep": {
+      "additionalProperties": false,
+      "properties": {
+        "arguments_template": {
+          "patternProperties": {
+            "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$": {
+              "maxLength": 2000,
+              "type": "string"
+            }
+          },
+          "propertyNames": {
+            "maxLength": 128,
+            "minLength": 1
+          },
+          "title": "Arguments Template",
+          "type": "object"
+        },
+        "description": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "tool": {
+          "enum": [
+            "list_dir",
+            "read_file",
+            "search",
+            "apply_edit",
+            "write_file",
+            "run_command",
+            "run_tests",
+            "git_status",
+            "git_diff",
+            "invoke_skill",
+            "finish"
+          ],
+          "title": "Tool",
+          "type": "string"
+        }
+      },
+      "required": [
+        "tool",
+        "arguments_template",
+        "description"
+      ],
+      "title": "SkillStep",
+      "type": "object"
+    },
+    "SkillTrigger": {
+      "additionalProperties": false,
+      "properties": {
+        "categories": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/FailureCategory"
+          },
+          "title": "Categories",
+          "type": "array"
+        },
+        "description": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "families": {
+          "default": [],
+          "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+            "type": "string"
+          },
+          "title": "Families",
+          "type": "array"
+        },
+        "keywords": {
+          "default": [],
+          "items": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Keywords",
+          "type": "array"
+        }
+      },
+      "required": [
+        "description"
+      ],
+      "title": "SkillTrigger",
+      "type": "object"
+    },
+    "SkillValidationStatus": {
+      "enum": [
+        "proposed",
+        "in_trial",
+        "validated",
+        "rejected",
+        "deprecated",
+        "rolled_back"
+      ],
+      "title": "SkillValidationStatus",
+      "type": "string"
+    }
+  },
+  "$id": "https://evoloop.local/schemas/Skill.json",
+  "additionalProperties": false,
+  "properties": {
+    "description": {
+      "maxLength": 2000,
+      "minLength": 1,
+      "title": "Description",
+      "type": "string"
+    },
+    "evidence": {
+      "items": {
+        "$ref": "#/$defs/ProvenanceRef"
+      },
+      "minItems": 1,
+      "title": "Evidence",
+      "type": "array"
+    },
+    "expected_outcome": {
+      "maxLength": 2000,
+      "minLength": 1,
+      "title": "Expected Outcome",
+      "type": "string"
+    },
+    "input_schema": {
+      "additionalProperties": true,
+      "title": "Input Schema",
+      "type": "object"
+    },
+    "known_limitations": {
+      "default": [],
+      "items": {
+        "maxLength": 2000,
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Known Limitations",
+      "type": "array"
+    },
+    "lineage_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+      "title": "Lineage Id",
+      "type": "string"
+    },
+    "name": {
+      "pattern": "^[a-z][a-z0-9_]{2,63}$",
+      "title": "Name",
+      "type": "string"
+    },
+    "skill_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+      "title": "Skill Id",
+      "type": "string"
+    },
+    "steps": {
+      "items": {
+        "$ref": "#/$defs/SkillStep"
+      },
+      "maxItems": 20,
+      "minItems": 1,
+      "title": "Steps",
+      "type": "array"
+    },
+    "trigger": {
+      "$ref": "#/$defs/SkillTrigger"
+    },
+    "validation_status": {
+      "$ref": "#/$defs/SkillValidationStatus",
+      "default": "proposed"
+    },
+    "version": {
+      "minimum": 1,
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "skill_id",
+    "lineage_id",
+    "version",
+    "name",
+    "description",
+    "trigger",
+    "input_schema",
+    "steps",
+    "expected_outcome",
+    "evidence"
+  ],
+  "title": "Skill",
+  "type": "object"
+}

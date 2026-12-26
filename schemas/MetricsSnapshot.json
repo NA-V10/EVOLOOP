@@ -1,0 +1,88 @@
+{
+  "$defs": {
+    "MetricValue": {
+      "additionalProperties": false,
+      "description": "A metric value, or ``None`` with an explicit reason (never a silent 0).",
+      "properties": {
+        "n": {
+          "minimum": 0,
+          "title": "N",
+          "type": "integer"
+        },
+        "name": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Value"
+        }
+      },
+      "required": [
+        "name",
+        "value",
+        "n"
+      ],
+      "title": "MetricValue",
+      "type": "object"
+    }
+  },
+  "$id": "https://evoloop.local/schemas/MetricsSnapshot.json",
+  "additionalProperties": false,
+  "properties": {
+    "checkpoint_generation": {
+      "minimum": 0,
+      "title": "Checkpoint Generation",
+      "type": "integer"
+    },
+    "cumulative_cost_usd": {
+      "minimum": 0.0,
+      "title": "Cumulative Cost Usd",
+      "type": "number"
+    },
+    "experiment_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+      "title": "Experiment Id",
+      "type": "string"
+    },
+    "values": {
+      "items": {
+        "$ref": "#/$defs/MetricValue"
+      },
+      "minItems": 1,
+      "title": "Values",
+      "type": "array"
+    }
+  },
+  "required": [
+    "experiment_id",
+    "checkpoint_generation",
+    "cumulative_cost_usd",
+    "values"
+  ],
+  "title": "MetricsSnapshot",
+  "type": "object"
+}

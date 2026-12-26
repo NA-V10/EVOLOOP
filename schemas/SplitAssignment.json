@@ -1,0 +1,115 @@
+{
+  "$defs": {
+    "Slice": {
+      "enum": [
+        "default",
+        "family_heldout"
+      ],
+      "title": "Slice",
+      "type": "string"
+    },
+    "Split": {
+      "enum": [
+        "train",
+        "selection",
+        "test"
+      ],
+      "title": "Split",
+      "type": "string"
+    },
+    "SplitEntry": {
+      "additionalProperties": false,
+      "properties": {
+        "excluded_reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Excluded Reason"
+        },
+        "repository": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Repository",
+          "type": "string"
+        },
+        "slice": {
+          "$ref": "#/$defs/Slice",
+          "default": "default"
+        },
+        "split": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Split"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "task_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Task Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "task_id",
+        "repository",
+        "split"
+      ],
+      "title": "SplitEntry",
+      "type": "object"
+    }
+  },
+  "$id": "https://evoloop.local/schemas/SplitAssignment.json",
+  "additionalProperties": false,
+  "properties": {
+    "entries": {
+      "items": {
+        "$ref": "#/$defs/SplitEntry"
+      },
+      "title": "Entries",
+      "type": "array"
+    },
+    "manifest_hash": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Manifest Hash",
+      "type": "string"
+    },
+    "repo_splits": {
+      "patternProperties": {
+        "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$": {
+          "$ref": "#/$defs/Split"
+        }
+      },
+      "propertyNames": {
+        "maxLength": 128,
+        "minLength": 1
+      },
+      "title": "Repo Splits",
+      "type": "object"
+    },
+    "spec_hash": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Spec Hash",
+      "type": "string"
+    }
+  },
+  "required": [
+    "manifest_hash",
+    "spec_hash",
+    "repo_splits",
+    "entries"
+  ],
+  "title": "SplitAssignment",
+  "type": "object"
+}

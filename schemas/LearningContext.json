@@ -1,0 +1,38 @@
+{
+  "$id": "https://evoloop.local/schemas/LearningContext.json",
+  "additionalProperties": false,
+  "properties": {
+    "feature_spec": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+      "title": "Feature Spec",
+      "type": "string"
+    },
+    "names": {
+      "items": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Names",
+      "type": "array"
+    },
+    "values": {
+      "items": {
+        "type": "number"
+      },
+      "title": "Values",
+      "type": "array"
+    }
+  },
+  "required": [
+    "feature_spec",
+    "names",
+    "values"
+  ],
+  "title": "LearningContext",
+  "type": "object"
+}

@@ -1,0 +1,199 @@
+{
+  "$defs": {
+    "AnalyzerSource": {
+      "enum": [
+        "deterministic",
+        "llm",
+        "hybrid"
+      ],
+      "title": "AnalyzerSource",
+      "type": "string"
+    },
+    "Attribution": {
+      "description": "Who/what a failure is attributed to. Only MODEL failures count as agent failures.",
+      "enum": [
+        "model",
+        "environment",
+        "ambiguous_task"
+      ],
+      "title": "Attribution",
+      "type": "string"
+    },
+    "EvidenceRef": {
+      "additionalProperties": false,
+      "properties": {
+        "note": {
+          "default": "",
+          "maxLength": 500,
+          "title": "Note",
+          "type": "string"
+        },
+        "seq": {
+          "minimum": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "trajectory_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Trajectory Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "trajectory_id",
+        "seq"
+      ],
+      "title": "EvidenceRef",
+      "type": "object"
+    },
+    "ExperienceKind": {
+      "enum": [
+        "failure",
+        "success",
+        "inefficiency"
+      ],
+      "title": "ExperienceKind",
+      "type": "string"
+    },
+    "FailureCategory": {
+      "enum": [
+        "planning",
+        "repo_understanding",
+        "context_retrieval",
+        "tool_selection",
+        "incorrect_modification",
+        "test_interpretation",
+        "recovery",
+        "inefficient_workflow",
+        "other"
+      ],
+      "title": "FailureCategory",
+      "type": "string"
+    },
+    "HypothesisStatus": {
+      "description": "An LLM-generated diagnosis is never 'verified'; evaluation can only support or refute it.",
+      "enum": [
+        "hypothesis",
+        "supported",
+        "refuted"
+      ],
+      "title": "HypothesisStatus",
+      "type": "string"
+    }
+  },
+  "$id": "https://evoloop.local/schemas/Experience.json",
+  "additionalProperties": false,
+  "properties": {
+    "alternatives": {
+      "default": [],
+      "items": {
+        "maxLength": 2000,
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Alternatives",
+      "type": "array"
+    },
+    "analyzer": {
+      "$ref": "#/$defs/AnalyzerSource"
+    },
+    "attribution": {
+      "$ref": "#/$defs/Attribution"
+    },
+    "category": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/FailureCategory"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "cluster_id": {
+      "anyOf": [
+        {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Cluster Id"
+    },
+    "confidence": {
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Confidence",
+      "type": "number"
+    },
+    "evidence": {
+      "items": {
+        "$ref": "#/$defs/EvidenceRef"
+      },
+      "minItems": 1,
+      "title": "Evidence",
+      "type": "array"
+    },
+    "experience_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+      "title": "Experience Id",
+      "type": "string"
+    },
+    "kind": {
+      "$ref": "#/$defs/ExperienceKind"
+    },
+    "lesson": {
+      "anyOf": [
+        {
+          "maxLength": 2000,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Lesson"
+    },
+    "root_cause_hypothesis": {
+      "maxLength": 2000,
+      "minLength": 1,
+      "title": "Root Cause Hypothesis",
+      "type": "string"
+    },
+    "status": {
+      "$ref": "#/$defs/HypothesisStatus",
+      "default": "hypothesis"
+    },
+    "trajectory_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+      "title": "Trajectory Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "experience_id",
+    "trajectory_id",
+    "kind",
+    "category",
+    "attribution",
+    "evidence",
+    "root_cause_hypothesis",
+    "confidence",
+    "analyzer"
+  ],
+  "title": "Experience",
+  "type": "object"
+}

@@ -1,0 +1,49 @@
+# DUMMY manifest for tests and config wiring only. Contains no real tasks; EvoBench v1 is built in M8.
+schema_version: benchmark/1
+name: evobench-dummy
+version: "0.0.0"
+tasks:
+  - {task_id: repo00-t00, repository: {name: repo00, commit: '0000001'}, family: bugfix, difficulty: easy}
+  - {task_id: repo00-t01, repository: {name: repo00, commit: '0000001'}, family: feature, difficulty: medium}
+  - {task_id: repo00-t02, repository: {name: repo00, commit: '0000001'}, family: testfix, difficulty: hard}
+  - {task_id: repo00-t03, repository: {name: repo00, commit: '0000001'}, family: typefix, difficulty: easy}
+  - {task_id: repo00-t04, repository: {name: repo00, commit: '0000001'}, family: refactor, difficulty: medium}
+  - {task_id: repo00-t05, repository: {name: repo00, commit: '0000001'}, family: bugfix, difficulty: hard}
+  - {task_id: repo00-t06, repository: {name: repo00, commit: '0000001'}, family: feature, difficulty: easy}
+  - {task_id: repo01-t00, repository: {name: repo01, commit: '0000002'}, family: feature, difficulty: easy}
+  - {task_id: repo01-t01, repository: {name: repo01, commit: '0000002'}, family: testfix, difficulty: medium}
+  - {task_id: repo01-t02, repository: {name: repo01, commit: '0000002'}, family: typefix, difficulty: hard}
+  - {task_id: repo01-t03, repository: {name: repo01, commit: '0000002'}, family: refactor, difficulty: easy}
+  - {task_id: repo01-t04, repository: {name: repo01, commit: '0000002'}, family: bugfix, difficulty: medium}
+  - {task_id: repo02-t00, repository: {name: repo02, commit: '0000003'}, family: testfix, difficulty: easy}
+  - {task_id: repo02-t01, repository: {name: repo02, commit: '0000003'}, family: typefix, difficulty: medium}
+  - {task_id: repo02-t02, repository: {name: repo02, commit: '0000003'}, family: refactor, difficulty: hard}
+  - {task_id: repo02-t03, repository: {name: repo02, commit: '0000003'}, family: bugfix, difficulty: easy}
+  - {task_id: repo02-t04, repository: {name: repo02, commit: '0000003'}, family: feature, difficulty: medium}
+  - {task_id: repo02-t05, repository: {name: repo02, commit: '0000003'}, family: testfix, difficulty: hard}
+  - {task_id: repo03-t00, repository: {name: repo03, commit: '0000004'}, family: typefix, difficulty: easy}
+  - {task_id: repo03-t01, repository: {name: repo03, commit: '0000004'}, family: refactor, difficulty: medium}
+  - {task_id: repo03-t02, repository: {name: repo03, commit: '0000004'}, family: bugfix, difficulty: hard}
+  - {task_id: repo03-t03, repository: {name: repo03, commit: '0000004'}, family: feature, difficulty: easy}
+  - {task_id: repo04-t00, repository: {name: repo04, commit: '0000005'}, family: refactor, difficulty: easy}
+  - {task_id: repo04-t01, repository: {name: repo04, commit: '0000005'}, family: bugfix, difficulty: medium}
+  - {task_id: repo04-t02, repository: {name: repo04, commit: '0000005'}, family: feature, difficulty: hard}
+  - {task_id: repo04-t03, repository: {name: repo04, commit: '0000005'}, family: testfix, difficulty: easy}
+  - {task_id: repo04-t04, repository: {name: repo04, commit: '0000005'}, family: typefix, difficulty: medium}
+  - {task_id: repo04-t05, repository: {name: repo04, commit: '0000005'}, family: refactor, difficulty: hard}
+  - {task_id: repo04-t06, repository: {name: repo04, commit: '0000005'}, family: bugfix, difficulty: easy}
+  - {task_id: repo04-t07, repository: {name: repo04, commit: '0000005'}, family: feature, difficulty: medium}
+  - {task_id: repo05-t00, repository: {name: repo05, commit: '0000006'}, family: bugfix, difficulty: easy}
+  - {task_id: repo05-t01, repository: {name: repo05, commit: '0000006'}, family: feature, difficulty: medium}
+  - {task_id: repo05-t02, repository: {name: repo05, commit: '0000006'}, family: testfix, difficulty: hard}
+  - {task_id: repo05-t03, repository: {name: repo05, commit: '0000006'}, family: typefix, difficulty: easy}
+  - {task_id: repo05-t04, repository: {name: repo05, commit: '0000006'}, family: refactor, difficulty: medium}
+  - {task_id: repo06-t00, repository: {name: repo06, commit: '0000007'}, family: feature, difficulty: easy}
+  - {task_id: repo06-t01, repository: {name: repo06, commit: '0000007'}, family: testfix, difficulty: medium}
+  - {task_id: repo06-t02, repository: {name: repo06, commit: '0000007'}, family: typefix, difficulty: hard}
+  - {task_id: repo06-t03, repository: {name: repo06, commit: '0000007'}, family: refactor, difficulty: easy}
+  - {task_id: repo06-t04, repository: {name: repo06, commit: '0000007'}, family: bugfix, difficulty: medium}
+  - {task_id: repo06-t05, repository: {name: repo06, commit: '0000007'}, family: feature, difficulty: hard}
+  - {task_id: repo07-t00, repository: {name: repo07, commit: '0000008'}, family: testfix, difficulty: easy}
+  - {task_id: repo07-t01, repository: {name: repo07, commit: '0000008'}, family: typefix, difficulty: medium}
+  - {task_id: repo07-t02, repository: {name: repo07, commit: '0000008'}, family: refactor, difficulty: hard}

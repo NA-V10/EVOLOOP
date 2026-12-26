@@ -1,0 +1,850 @@
+{
+  "$defs": {
+    "Applicability": {
+      "additionalProperties": false,
+      "properties": {
+        "categories": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/FailureCategory"
+          },
+          "title": "Categories",
+          "type": "array"
+        },
+        "families": {
+          "default": [],
+          "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+            "type": "string"
+          },
+          "title": "Families",
+          "type": "array"
+        },
+        "tags": {
+          "default": [],
+          "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+            "type": "string"
+          },
+          "title": "Tags",
+          "type": "array"
+        }
+      },
+      "title": "Applicability",
+      "type": "object"
+    },
+    "EpisodicMemoryItem": {
+      "additionalProperties": false,
+      "properties": {
+        "confidence": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Confidence",
+          "type": "number"
+        },
+        "created_by": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Created By",
+          "type": "string"
+        },
+        "item_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Item Id",
+          "type": "string"
+        },
+        "lineage_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Lineage Id",
+          "type": "string"
+        },
+        "memory_type": {
+          "const": "episodic",
+          "default": "episodic",
+          "title": "Memory Type",
+          "type": "string"
+        },
+        "outcome": {
+          "$ref": "#/$defs/RunOutcome"
+        },
+        "passed": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Passed"
+        },
+        "provenance": {
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "minItems": 1,
+          "title": "Provenance",
+          "type": "array"
+        },
+        "status": {
+          "$ref": "#/$defs/MemoryStatus",
+          "default": "active"
+        },
+        "summary": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "title": "Summary",
+          "type": "string"
+        },
+        "supersedes": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Supersedes"
+        },
+        "task_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Task Id",
+          "type": "string"
+        },
+        "trajectory_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Trajectory Id",
+          "type": "string"
+        },
+        "valid_from": {
+          "format": "date-time",
+          "title": "Valid From",
+          "type": "string"
+        },
+        "valid_to": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Valid To"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "item_id",
+        "lineage_id",
+        "version",
+        "confidence",
+        "provenance",
+        "created_by",
+        "valid_from",
+        "trajectory_id",
+        "task_id",
+        "outcome",
+        "summary"
+      ],
+      "title": "EpisodicMemoryItem",
+      "type": "object"
+    },
+    "FailureCategory": {
+      "enum": [
+        "planning",
+        "repo_understanding",
+        "context_retrieval",
+        "tool_selection",
+        "incorrect_modification",
+        "test_interpretation",
+        "recovery",
+        "inefficient_workflow",
+        "other"
+      ],
+      "title": "FailureCategory",
+      "type": "string"
+    },
+    "ImprovementMemoryItem": {
+      "additionalProperties": false,
+      "properties": {
+        "confidence": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Confidence",
+          "type": "number"
+        },
+        "created_by": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Created By",
+          "type": "string"
+        },
+        "episode_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Episode Id",
+          "type": "string"
+        },
+        "item_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Item Id",
+          "type": "string"
+        },
+        "lineage_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Lineage Id",
+          "type": "string"
+        },
+        "memory_type": {
+          "const": "improvement",
+          "default": "improvement",
+          "title": "Memory Type",
+          "type": "string"
+        },
+        "provenance": {
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "minItems": 1,
+          "title": "Provenance",
+          "type": "array"
+        },
+        "status": {
+          "$ref": "#/$defs/MemoryStatus",
+          "default": "active"
+        },
+        "strategy": {
+          "$ref": "#/$defs/StrategyArm"
+        },
+        "summary": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "title": "Summary",
+          "type": "string"
+        },
+        "supersedes": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Supersedes"
+        },
+        "valid_from": {
+          "format": "date-time",
+          "title": "Valid From",
+          "type": "string"
+        },
+        "valid_to": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Valid To"
+        },
+        "verified_reward": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": -1.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Verified Reward"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "item_id",
+        "lineage_id",
+        "version",
+        "confidence",
+        "provenance",
+        "created_by",
+        "valid_from",
+        "episode_id",
+        "strategy",
+        "summary"
+      ],
+      "title": "ImprovementMemoryItem",
+      "type": "object"
+    },
+    "MemoryStatus": {
+      "enum": [
+        "active",
+        "superseded",
+        "expired",
+        "deprecated"
+      ],
+      "title": "MemoryStatus",
+      "type": "string"
+    },
+    "ProceduralMemoryItem": {
+      "additionalProperties": false,
+      "properties": {
+        "confidence": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Confidence",
+          "type": "number"
+        },
+        "created_by": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Created By",
+          "type": "string"
+        },
+        "item_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Item Id",
+          "type": "string"
+        },
+        "lineage_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Lineage Id",
+          "type": "string"
+        },
+        "memory_type": {
+          "const": "procedural",
+          "default": "procedural",
+          "title": "Memory Type",
+          "type": "string"
+        },
+        "provenance": {
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "minItems": 1,
+          "title": "Provenance",
+          "type": "array"
+        },
+        "skill": {
+          "$ref": "#/$defs/Skill"
+        },
+        "status": {
+          "$ref": "#/$defs/MemoryStatus",
+          "default": "active"
+        },
+        "supersedes": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Supersedes"
+        },
+        "valid_from": {
+          "format": "date-time",
+          "title": "Valid From",
+          "type": "string"
+        },
+        "valid_to": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Valid To"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "item_id",
+        "lineage_id",
+        "version",
+        "confidence",
+        "provenance",
+        "created_by",
+        "valid_from",
+        "skill"
+      ],
+      "title": "ProceduralMemoryItem",
+      "type": "object"
+    },
+    "ProvenanceRef": {
+      "additionalProperties": false,
+      "properties": {
+        "relation": {
+          "$ref": "#/$defs/ProvenanceRelation",
+          "default": "derived_from"
+        },
+        "source_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Source Id",
+          "type": "string"
+        },
+        "source_type": {
+          "$ref": "#/$defs/ProvenanceSource"
+        }
+      },
+      "required": [
+        "source_type",
+        "source_id"
+      ],
+      "title": "ProvenanceRef",
+      "type": "object"
+    },
+    "ProvenanceRelation": {
+      "enum": [
+        "derived_from",
+        "supports",
+        "contradicts"
+      ],
+      "title": "ProvenanceRelation",
+      "type": "string"
+    },
+    "ProvenanceSource": {
+      "enum": [
+        "trajectory",
+        "experience",
+        "cluster",
+        "knowledge",
+        "skill",
+        "candidate",
+        "improvement_episode"
+      ],
+      "title": "ProvenanceSource",
+      "type": "string"
+    },
+    "RunOutcome": {
+      "description": "How a run *terminated*. Pass/fail is decided only by the grader (TaskEvaluation.passed).",
+      "enum": [
+        "finished",
+        "agent_error",
+        "env_error",
+        "budget_exceeded",
+        "safety_stop"
+      ],
+      "title": "RunOutcome",
+      "type": "string"
+    },
+    "SemanticKnowledgeItem": {
+      "additionalProperties": false,
+      "properties": {
+        "applicability": {
+          "$ref": "#/$defs/Applicability",
+          "default": {
+            "categories": [],
+            "families": [],
+            "tags": []
+          }
+        },
+        "confidence": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Confidence",
+          "type": "number"
+        },
+        "created_by": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Created By",
+          "type": "string"
+        },
+        "item_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Item Id",
+          "type": "string"
+        },
+        "lineage_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Lineage Id",
+          "type": "string"
+        },
+        "memory_type": {
+          "const": "semantic",
+          "default": "semantic",
+          "title": "Memory Type",
+          "type": "string"
+        },
+        "provenance": {
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "minItems": 1,
+          "title": "Provenance",
+          "type": "array"
+        },
+        "statement": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "title": "Statement",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/MemoryStatus",
+          "default": "active"
+        },
+        "supersedes": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Supersedes"
+        },
+        "valid_from": {
+          "format": "date-time",
+          "title": "Valid From",
+          "type": "string"
+        },
+        "valid_to": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Valid To"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "item_id",
+        "lineage_id",
+        "version",
+        "confidence",
+        "provenance",
+        "created_by",
+        "valid_from",
+        "statement"
+      ],
+      "title": "SemanticKnowledgeItem",
+      "type": "object"
+    },
+    "Skill": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          },
+          "minItems": 1,
+          "title": "Evidence",
+          "type": "array"
+        },
+        "expected_outcome": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Expected Outcome",
+          "type": "string"
+        },
+        "input_schema": {
+          "additionalProperties": true,
+          "title": "Input Schema",
+          "type": "object"
+        },
+        "known_limitations": {
+          "default": [],
+          "items": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Known Limitations",
+          "type": "array"
+        },
+        "lineage_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Lineage Id",
+          "type": "string"
+        },
+        "name": {
+          "pattern": "^[a-z][a-z0-9_]{2,63}$",
+          "title": "Name",
+          "type": "string"
+        },
+        "skill_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Skill Id",
+          "type": "string"
+        },
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/SkillStep"
+          },
+          "maxItems": 20,
+          "minItems": 1,
+          "title": "Steps",
+          "type": "array"
+        },
+        "trigger": {
+          "$ref": "#/$defs/SkillTrigger"
+        },
+        "validation_status": {
+          "$ref": "#/$defs/SkillValidationStatus",
+          "default": "proposed"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "skill_id",
+        "lineage_id",
+        "version",
+        "name",
+        "description",
+        "trigger",
+        "input_schema",
+        "steps",
+        "expected_outcome",
+        "evidence"
+      ],
+      "title": "Skill",
+      "type": "object"
+    },
+    "SkillStep": {
+      "additionalProperties": false,
+      "properties": {
+        "arguments_template": {
+          "patternProperties": {
+            "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$": {
+              "maxLength": 2000,
+              "type": "string"
+            }
+          },
+          "propertyNames": {
+            "maxLength": 128,
+            "minLength": 1
+          },
+          "title": "Arguments Template",
+          "type": "object"
+        },
+        "description": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "tool": {
+          "enum": [
+            "list_dir",
+            "read_file",
+            "search",
+            "apply_edit",
+            "write_file",
+            "run_command",
+            "run_tests",
+            "git_status",
+            "git_diff",
+            "invoke_skill",
+            "finish"
+          ],
+          "title": "Tool",
+          "type": "string"
+        }
+      },
+      "required": [
+        "tool",
+        "arguments_template",
+        "description"
+      ],
+      "title": "SkillStep",
+      "type": "object"
+    },
+    "SkillTrigger": {
+      "additionalProperties": false,
+      "properties": {
+        "categories": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/FailureCategory"
+          },
+          "title": "Categories",
+          "type": "array"
+        },
+        "description": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "families": {
+          "default": [],
+          "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+            "type": "string"
+          },
+          "title": "Families",
+          "type": "array"
+        },
+        "keywords": {
+          "default": [],
+          "items": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Keywords",
+          "type": "array"
+        }
+      },
+      "required": [
+        "description"
+      ],
+      "title": "SkillTrigger",
+      "type": "object"
+    },
+    "SkillValidationStatus": {
+      "enum": [
+        "proposed",
+        "in_trial",
+        "validated",
+        "rejected",
+        "deprecated",
+        "rolled_back"
+      ],
+      "title": "SkillValidationStatus",
+      "type": "string"
+    },
+    "StrategyArm": {
+      "description": "REPO improvement strategies (methodology section 6.1).",
+      "enum": [
+        "episodic_retrieval",
+        "semantic_consolidation",
+        "skill_extraction",
+        "planning_policy",
+        "tool_policy",
+        "workflow",
+        "retrieval_policy"
+      ],
+      "title": "StrategyArm",
+      "type": "string"
+    }
+  },
+  "$id": "https://evoloop.local/schemas/MemoryItem.json",
+  "discriminator": {
+    "mapping": {
+      "episodic": "#/$defs/EpisodicMemoryItem",
+      "improvement": "#/$defs/ImprovementMemoryItem",
+      "procedural": "#/$defs/ProceduralMemoryItem",
+      "semantic": "#/$defs/SemanticKnowledgeItem"
+    },
+    "propertyName": "memory_type"
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/EpisodicMemoryItem"
+    },
+    {
+      "$ref": "#/$defs/SemanticKnowledgeItem"
+    },
+    {
+      "$ref": "#/$defs/ProceduralMemoryItem"
+    },
+    {
+      "$ref": "#/$defs/ImprovementMemoryItem"
+    }
+  ]
+}

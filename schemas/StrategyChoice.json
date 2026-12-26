@@ -1,0 +1,124 @@
+{
+  "$defs": {
+    "LearningContext": {
+      "additionalProperties": false,
+      "properties": {
+        "feature_spec": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Feature Spec",
+          "type": "string"
+        },
+        "names": {
+          "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Names",
+          "type": "array"
+        },
+        "values": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Values",
+          "type": "array"
+        }
+      },
+      "required": [
+        "feature_spec",
+        "names",
+        "values"
+      ],
+      "title": "LearningContext",
+      "type": "object"
+    },
+    "StrategyArm": {
+      "description": "REPO improvement strategies (methodology section 6.1).",
+      "enum": [
+        "episodic_retrieval",
+        "semantic_consolidation",
+        "skill_extraction",
+        "planning_policy",
+        "tool_policy",
+        "workflow",
+        "retrieval_policy"
+      ],
+      "title": "StrategyArm",
+      "type": "string"
+    }
+  },
+  "$id": "https://evoloop.local/schemas/StrategyChoice.json",
+  "additionalProperties": false,
+  "properties": {
+    "arm": {
+      "$ref": "#/$defs/StrategyArm"
+    },
+    "arm_scores": {
+      "additionalProperties": {
+        "type": "number"
+      },
+      "propertyNames": {
+        "$ref": "#/$defs/StrategyArm"
+      },
+      "title": "Arm Scores",
+      "type": "object"
+    },
+    "choice_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+      "title": "Choice Id",
+      "type": "string"
+    },
+    "context": {
+      "$ref": "#/$defs/LearningContext"
+    },
+    "experiment_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+      "title": "Experiment Id",
+      "type": "string"
+    },
+    "generation": {
+      "minimum": 0,
+      "title": "Generation",
+      "type": "integer"
+    },
+    "learning_policy_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+      "title": "Learning Policy Id",
+      "type": "string"
+    },
+    "propensity": {
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Propensity",
+      "type": "number"
+    },
+    "rng_seed": {
+      "title": "Rng Seed",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "choice_id",
+    "learning_policy_id",
+    "experiment_id",
+    "generation",
+    "context",
+    "arm",
+    "arm_scores",
+    "propensity",
+    "rng_seed"
+  ],
+  "title": "StrategyChoice",
+  "type": "object"
+}

@@ -1,0 +1,97 @@
+[project]
+name = "evoloop"
+version = "0.0.1"
+description = "EvoLoop: Recursive Experience-to-Policy Optimization (REPO) research platform for self-learning coding agents"
+readme = "README.md"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    "pydantic>=2.10,<3",
+    "pyyaml>=6.0",
+]
+
+[project.scripts]
+evoloop-schemas = "evoloop.contracts.schema_export:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "hypothesis>=6.120",
+    "ruff>=0.8",
+    "mypy>=1.13",
+    "import-linter>=2.1",
+    "types-PyYAML>=6.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/evoloop"]
+
+# ---------------------------------------------------------------- ruff
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "C4", "PT", "N", "ANN", "S", "TID"]
+# ANN401: Any is used deliberately at JSON boundaries. RUF001-003: math notation (minus, sigma, delta) in formulas.
+ignore = ["ANN401", "RUF001", "RUF002", "RUF003"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "ANN", "S603", "S607", "S311", "PT018"]  # asserts, subprocess, seeded random, compound asserts
+
+# ---------------------------------------------------------------- mypy
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
+files = ["src"]
+
+[tool.pydantic-mypy]
+init_forbid_extra = true
+init_typed = true
+warn_required_dynamic_aliases = true
+
+# ---------------------------------------------------------------- pytest
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+xfail_strict = true
+
+# ---------------------------------------------------------------- import-linter (ADR-004, M0-T8)
+[tool.importlinter]
+root_package = "evoloop"
+
+[[tool.importlinter.contracts]]
+name = "Contracts are the leaf layer: they import no other EvoLoop module"
+type = "forbidden"
+source_modules = ["evoloop.contracts"]
+forbidden_modules = [
+    "evoloop.runtime", "evoloop.trajectory", "evoloop.analysis", "evoloop.memory",
+    "evoloop.evolution", "evoloop.meta", "evoloop.evaluation", "evoloop.registry",
+    "evoloop.experiments", "evoloop.metrics", "evoloop.benchmark", "evoloop.api",
+]
+
+[[tool.importlinter.contracts]]
+name = "Execution plane (runtime) is independent of learning, evaluation and orchestration"
+type = "forbidden"
+source_modules = ["evoloop.runtime"]
+forbidden_modules = [
+    "evoloop.analysis", "evoloop.memory", "evoloop.evolution", "evoloop.meta",
+    "evoloop.evaluation", "evoloop.registry", "evoloop.experiments", "evoloop.benchmark",
+]
+
+[[tool.importlinter.contracts]]
+name = "Learning plane cannot reach evaluation (sealed store, reward factory) or benchmark internals"
+type = "forbidden"
+source_modules = ["evoloop.analysis", "evoloop.memory", "evoloop.evolution", "evoloop.meta"]
+forbidden_modules = ["evoloop.evaluation", "evoloop.benchmark"]
+
+[[tool.importlinter.contracts]]
+name = "Trajectory collector cannot read the sealed store"
+type = "forbidden"
+source_modules = ["evoloop.trajectory"]
+forbidden_modules = ["evoloop.evaluation.sealed"]

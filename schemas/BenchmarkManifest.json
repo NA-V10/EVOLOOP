@@ -1,0 +1,115 @@
+{
+  "$defs": {
+    "BenchmarkTask": {
+      "additionalProperties": false,
+      "properties": {
+        "difficulty": {
+          "enum": [
+            "easy",
+            "medium",
+            "hard"
+          ],
+          "title": "Difficulty",
+          "type": "string"
+        },
+        "family": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Family",
+          "type": "string"
+        },
+        "repository": {
+          "$ref": "#/$defs/RepositoryRef"
+        },
+        "tags": {
+          "default": [],
+          "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+            "type": "string"
+          },
+          "title": "Tags",
+          "type": "array"
+        },
+        "task_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Task Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "task_id",
+        "repository",
+        "family",
+        "difficulty"
+      ],
+      "title": "BenchmarkTask",
+      "type": "object"
+    },
+    "RepositoryRef": {
+      "additionalProperties": false,
+      "properties": {
+        "commit": {
+          "pattern": "^[0-9a-f]{7,40}$",
+          "title": "Commit",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "commit"
+      ],
+      "title": "RepositoryRef",
+      "type": "object"
+    }
+  },
+  "$id": "https://evoloop.local/schemas/BenchmarkManifest.json",
+  "additionalProperties": false,
+  "description": "Frozen benchmark version. Its content hash is the benchmark identity used in experiment configs.",
+  "properties": {
+    "name": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+      "title": "Name",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": "benchmark/1",
+      "default": "benchmark/1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "tasks": {
+      "items": {
+        "$ref": "#/$defs/BenchmarkTask"
+      },
+      "minItems": 1,
+      "title": "Tasks",
+      "type": "array"
+    },
+    "version": {
+      "pattern": "^\\d+\\.\\d+\\.\\d+$",
+      "title": "Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "name",
+    "version",
+    "tasks"
+  ],
+  "title": "BenchmarkManifest",
+  "type": "object"
+}

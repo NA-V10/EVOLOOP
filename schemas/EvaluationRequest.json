@@ -1,0 +1,140 @@
+{
+  "$defs": {
+    "EvalStage": {
+      "enum": [
+        "screen",
+        "confirm"
+      ],
+      "title": "EvalStage",
+      "type": "string"
+    },
+    "ExecutionLimits": {
+      "additionalProperties": false,
+      "description": "Per-run hard limits. Fairness-frozen: identical across all configurations of an experiment.",
+      "properties": {
+        "command_timeout_seconds": {
+          "default": 120,
+          "minimum": 1,
+          "title": "Command Timeout Seconds",
+          "type": "integer"
+        },
+        "max_steps": {
+          "maximum": 1000,
+          "minimum": 1,
+          "title": "Max Steps",
+          "type": "integer"
+        },
+        "max_tokens": {
+          "minimum": 1,
+          "title": "Max Tokens",
+          "type": "integer"
+        },
+        "max_usd": {
+          "minimum": 0.0,
+          "title": "Max Usd",
+          "type": "number"
+        },
+        "wall_seconds": {
+          "minimum": 1,
+          "title": "Wall Seconds",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "max_steps",
+        "max_tokens",
+        "wall_seconds",
+        "max_usd"
+      ],
+      "title": "ExecutionLimits",
+      "type": "object"
+    }
+  },
+  "$id": "https://evoloop.local/schemas/EvaluationRequest.json",
+  "additionalProperties": false,
+  "properties": {
+    "candidate_id": {
+      "anyOf": [
+        {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Candidate Id"
+    },
+    "child_version_hash": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Child Version Hash",
+      "type": "string"
+    },
+    "limits": {
+      "$ref": "#/$defs/ExecutionLimits"
+    },
+    "parent_version_hash": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Parent Version Hash",
+      "type": "string"
+    },
+    "repeats": {
+      "default": 1,
+      "minimum": 1,
+      "title": "Repeats",
+      "type": "integer"
+    },
+    "request_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+      "title": "Request Id",
+      "type": "string"
+    },
+    "seeds": {
+      "items": {
+        "type": "integer"
+      },
+      "minItems": 1,
+      "title": "Seeds",
+      "type": "array"
+    },
+    "split": {
+      "enum": [
+        "selection",
+        "test"
+      ],
+      "title": "Split",
+      "type": "string"
+    },
+    "stage": {
+      "$ref": "#/$defs/EvalStage"
+    },
+    "task_ids": {
+      "items": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Task Ids",
+      "type": "array"
+    }
+  },
+  "required": [
+    "request_id",
+    "parent_version_hash",
+    "child_version_hash",
+    "split",
+    "stage",
+    "task_ids",
+    "seeds",
+    "limits"
+  ],
+  "title": "EvaluationRequest",
+  "type": "object"
+}

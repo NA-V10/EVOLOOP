@@ -1,0 +1,96 @@
+{
+  "$defs": {
+    "RunOutcome": {
+      "description": "How a run *terminated*. Pass/fail is decided only by the grader (TaskEvaluation.passed).",
+      "enum": [
+        "finished",
+        "agent_error",
+        "env_error",
+        "budget_exceeded",
+        "safety_stop"
+      ],
+      "title": "RunOutcome",
+      "type": "string"
+    },
+    "Usage": {
+      "additionalProperties": false,
+      "properties": {
+        "cached_tokens": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Cached Tokens",
+          "type": "integer"
+        },
+        "completion_tokens": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Completion Tokens",
+          "type": "integer"
+        },
+        "prompt_tokens": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Prompt Tokens",
+          "type": "integer"
+        },
+        "reasoning_tokens": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Reasoning Tokens",
+          "type": "integer"
+        }
+      },
+      "title": "Usage",
+      "type": "object"
+    }
+  },
+  "$id": "https://evoloop.local/schemas/RunResult.json",
+  "additionalProperties": false,
+  "properties": {
+    "cost_usd": {
+      "minimum": 0.0,
+      "title": "Cost Usd",
+      "type": "number"
+    },
+    "final_patch_ref": {
+      "anyOf": [
+        {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Final Patch Ref"
+    },
+    "outcome": {
+      "$ref": "#/$defs/RunOutcome"
+    },
+    "trajectory_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+      "title": "Trajectory Id",
+      "type": "string"
+    },
+    "usage": {
+      "$ref": "#/$defs/Usage"
+    },
+    "wall_ms": {
+      "minimum": 0.0,
+      "title": "Wall Ms",
+      "type": "number"
+    }
+  },
+  "required": [
+    "trajectory_id",
+    "outcome",
+    "usage",
+    "cost_usd",
+    "wall_ms"
+  ],
+  "title": "RunResult",
+  "type": "object"
+}

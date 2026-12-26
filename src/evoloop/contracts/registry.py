@@ -19,6 +19,7 @@ from evoloop.contracts import (
     metrics,
     model,
     patch,
+    sandbox,
     skill,
     task,
     tools,
@@ -29,6 +30,7 @@ from evoloop.contracts import (
 SCHEMA_TARGETS: dict[str, Any] = {
     "TaskSpec": task.TaskSpec,
     "ExecutionLimits": task.ExecutionLimits,
+    "SandboxSpec": sandbox.SandboxSpec,
     "BenchmarkManifest": benchmark.BenchmarkManifest,
     "SplitSpec": benchmark.SplitSpec,
     "SplitAssignment": benchmark.SplitAssignment,

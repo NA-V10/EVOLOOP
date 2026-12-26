@@ -1,6 +1,6 @@
 # EvoLoop — Design Documents (Milestone 0 draft, v0.1)
 
-Status: **Approved 2026-12-26. Milestone 0 complete (see implementation-plan.md, "Milestone 0 report"). No experiments have run.**
+Status: **Approved 2026-12-26. Milestone 0 complete. Milestone 1 partially complete: runtime, sandbox and safety verified; real-provider pilot blocked on the provider/budget decision (see implementation-plan.md, "Milestone 1 report"). No experiments have run.**
 Date: 2026-12-26
 
 | Doc | Contents |

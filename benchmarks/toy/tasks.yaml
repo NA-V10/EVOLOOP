@@ -1,0 +1,26 @@
+# Toy task specs for runtime tests (Milestone 1). Not a benchmark; see README.md.
+tasks:
+  - task_id: toy-ranges
+    benchmark: toy
+    benchmark_version: "0.1.0"
+    repository: {name: ranges, commit: '1f2258fa9dddc37f9448c95738cb0830f16a9c9c'}
+    family: bugfix
+    statement_md: '`parse_range` must treat ranges as inclusive: `parse_range("1-3")` should return `[1, 2, 3]`, but the upper bound is currently missing.'
+    visible_test_command: [python, -m, pytest, -q, -p, 'no:cacheprovider', tests]
+    visible_test_paths: [tests/test_ranges.py]
+  - task_id: toy-textstats
+    benchmark: toy
+    benchmark_version: "0.1.0"
+    repository: {name: textstats, commit: '46a8196ea93e4c36657a28e5987d53d648c9d15b'}
+    family: feature
+    statement_md: 'Add a function `word_frequencies(text: str) -> dict[str, int]` to `textstats.py` that counts words case-insensitively (words are whitespace-separated).'
+    visible_test_command: [python, -m, pytest, -q, -p, 'no:cacheprovider', tests]
+    visible_test_paths: [tests/test_textstats.py]
+  - task_id: toy-inventory
+    benchmark: toy
+    benchmark_version: "0.1.0"
+    repository: {name: inventory, commit: '39767b3060c420d5d6f5c96834d289a5b178d559'}
+    family: bugfix
+    statement_md: '`Inventory.remove` must raise `OutOfStockError` (not `KeyError`) when there is not enough stock, including for unknown items.'
+    visible_test_command: [python, -m, pytest, -q, -p, 'no:cacheprovider', tests]
+    visible_test_paths: [tests/test_inventory.py]

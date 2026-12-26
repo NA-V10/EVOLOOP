@@ -4,6 +4,7 @@ Status values: Proposed → Accepted / Rejected / Superseded.
 
 * ADR-001 to ADR-010: **Accepted** (approved 2026-12-26, together with the plan and its spec deviations).
 * ADR-011 to ADR-013: **Accepted** (made during M0 implementation, 2026-12-26; listed in the M0 report for review).
+* ADR-014 to ADR-017: **Accepted** (made during M1 implementation, 2026-12-26; listed in the M1 report for review).
 
 ---
 
@@ -89,3 +90,44 @@ definition: finished, all hidden tests passed, no regression-test failures, no s
 to the `planning_policy` arm at MEDIUM risk, and lessons belong to `semantic_consolidation`.
 **Consequences.** Arms are distinguishable interventions, which the bandit needs so that rewards can be attributed.
 Changing an allow-list changes what an arm means, so it is versioned with the experiment's code commit.
+
+## ADR-014 Sandbox reset is done by PID 1, triggered from outside the container
+**Context.** The first implementation reaped stray processes after each command with a fresh `docker exec` running
+`kill(-1)`. The fork-bomb safety test showed that this fails exactly when it matters. Once the pids limit is reached,
+no new process can start, so the reaper cannot run, and the failure was silent. The container's PID 1 was
+`sleep infinity`, which never reaps zombies, so killed processes leaked pids permanently.
+**Decision.** PID 1 is a small Python supervisor (`SUPERVISOR` in `runtime/sandbox/docker.py`). It reaps zombies
+continuously, and on `SIGUSR1` it SIGKILLs every other process until it is alone. After every command the host sends
+`docker kill --signal USR1`, which starts no process in the container, and polls `docker top` until one process
+remains. If that does not happen within 20 s, the sandbox is destroyed and the run ends as `env_error`.
+**Consequences.** Containment holds after fork bombs, memory bombs and detached daemons, verified in
+`tests/safety/test_sandbox_safety.py`. Each command costs two extra host-side `docker` calls, about 0.1 to 0.3 s on
+Docker Desktop. The supervisor runs as the same unprivileged uid as agent code. That is acceptable: agent code can
+kill it, which only ends its own sandbox.
+
+## ADR-015 Agent tool protocol
+**Decision.** Native function calling (OpenAI-compatible `tools`), with 11 tools (`runtime/tools.py`). Every tool
+requires a `rationale` argument; it is stored as the `tool_selected` event's rationale, never private reasoning.
+Provider "reasoning" fields are discarded on parse. `run_command` takes an argv list checked by `runtime/policy.py`.
+`finish` is gated: with `verify_before_finish`, finishing after unverified edits is declined, and finishing after
+failed tests triggers one reflection call if reflection is enabled. Repeated no-tool replies, invalid calls or policy
+violations end the run as `agent_error` or `safety_stop`. `invoke_skill` exists in the schema but refuses until M4
+provides a validated skill library.
+**Consequences.** The agent's view of its environment is defined by the harness bundle plus these tool schemas,
+which are part of the runtime code commit recorded with every experiment.
+
+## ADR-016 Two replay modes
+**Context.** Strict replay, which serves a response only for a byte-identical request, cannot reproduce a run in the
+real sandbox. Tool output varies between runs (pytest prints wall-clock durations), so later request hashes differ.
+**Decision.** `ReplayProvider(mode="strict")` is for deterministic inputs (unit tests, fake sandbox).
+`mode="sequential"` serves the i-th recorded response to the i-th request and lists requests whose hash diverged.
+Running past the end of a recording is an error in both modes.
+**Consequences.** The M2 exit criterion ("a ReplayProvider re-run reproduces an identical event sequence") is met in
+sequential mode, with the event *shape* compared (types, tool arguments, test counts). The M1 integration test does
+exactly that against Docker. Divergence indices are recorded so they can be inspected; the first request is always
+identical.
+
+## ADR-017 Pilot runs are their own purpose
+**Decision.** `RunPurpose.PILOT` tags `evoloop run-task` runs (smoke tests, the budget pilot).
+**Consequences.** Pilot trajectories can never be mistaken for training data or evaluation results. Learning and
+evaluation code must select purposes explicitly; M3 adds a test that pilot trajectories are ignored.

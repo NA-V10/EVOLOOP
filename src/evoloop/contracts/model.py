@@ -33,13 +33,6 @@ class ModelConfig(Contract):
     pricing: Pricing
 
 
-class ChatMessage(Contract):
-    role: Literal["system", "user", "assistant", "tool"]
-    content: str
-    tool_call_id: Identifier | None = None
-    name: Identifier | None = None
-
-
 class ToolSchema(Contract):
     """Tool definition offered to the model (JSON Schema parameters)."""
 
@@ -49,11 +42,28 @@ class ToolSchema(Contract):
 
 
 class ToolCallRequest(Contract):
-    """A tool call as emitted by the model."""
+    """A tool call as emitted by the model. ``arguments`` is None when the model emitted unparseable JSON."""
 
     call_id: Identifier
-    name: Identifier
-    arguments: dict[str, JsonValue]
+    name: Annotated[str, StringConstraints(min_length=1, max_length=128)]
+    arguments: dict[str, JsonValue] | None
+
+
+class ChatMessage(Contract):
+    role: Literal["system", "user", "assistant", "tool"]
+    content: str
+    tool_call_id: Identifier | None = None
+    name: Identifier | None = None
+    tool_calls: tuple[ToolCallRequest, ...] = ()
+    """Tool calls made in an assistant message (needed to replay the conversation to the provider)."""
+
+    @model_validator(mode="after")
+    def _roles(self) -> Self:
+        if self.tool_calls and self.role != "assistant":
+            raise ValueError("only assistant messages carry tool calls")
+        if (self.role == "tool") != (self.tool_call_id is not None):
+            raise ValueError("tool messages, and only tool messages, carry a tool_call_id")
+        return self
 
 
 class ChatRequest(Contract):

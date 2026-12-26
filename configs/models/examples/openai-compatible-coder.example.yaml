@@ -1,0 +1,13 @@
+# Template for a real coder model behind any OpenAI-compatible /chat/completions endpoint (a hosted API, vLLM,
+# llama.cpp server, or Ollama at http://localhost:11434/v1). Copy, set model_id/base_url, and fill in the
+# provider's published prices so cost accounting is real; never leave real-model pricing at zero.
+# The API key is not stored here: pass `--api-key-env NAME` to `evoloop run-task`.
+schema_version: model/1
+workload: coder
+provider: openai_compatible
+model_id: REPLACE-with-exact-pinned-model-id
+base_url: http://localhost:11434/v1
+temperature: 0.0
+max_output_tokens: 4096
+seed: 0
+pricing: {version: REPLACE-yyyy-mm, usd_per_mtok_prompt: 0.0, usd_per_mtok_completion: 0.0, usd_per_mtok_cached: 0.0}

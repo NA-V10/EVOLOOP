@@ -114,3 +114,71 @@ reward-issuer guard, and the fairness checker ignoring `limits`. All files were 
   be running.
 * Windows host: shell tooling quirks were seen (PowerShell 5.1 writes UTF-8 with a BOM). Repo files are written via
   Python/uv with LF endings. CI should run on Linux.
+
+---
+
+## Milestone 1 report (2026-12-26)
+
+**Status: partially complete. Not done.** Everything that can be verified without a real model passes. The two
+real-provider exit criteria are **blocked** on decision 1 (provider and budget). M1 must not be treated as complete
+until they are met.
+
+Verified with `python scripts/check.py`: ruff, ruff format, mypy `--strict` on 64 source files, import-linter (4 kept,
+0 broken), schema drift (32 schemas), and pytest (**517 passed**, including 31 Docker-backed tests against image
+`evoloop/agent-sandbox:1`, `sha256:4b36ed52…6ff3df`). With no Docker engine reachable, the 29 Docker tests skip
+cleanly and the rest pass.
+
+| Exit criterion | Status | Evidence |
+|---|---|---|
+| Fake-provider agent solves 3 scripted toy tasks end-to-end in the sandbox | **met** | `tests/integration/test_toy_end_to_end.py`. For each of `toy-ranges`, `toy-textstats` and `toy-inventory`: the run finishes, visible tests fail before the fix and pass after, and the extracted patch, applied to a *fresh* sandbox, makes the hidden check pass. The hidden check is also shown to fail on the unpatched repo. |
+| A real-provider agent solves at least one EvoBench pilot task | **blocked** | No provider, model or API key has been chosen (decision 1), and EvoBench tasks are not authored yet (dummy manifest only). The OpenAI-compatible provider is implemented and unit-tested against a mock HTTP transport only. |
+| Sandbox safety tests pass | **met** | `tests/safety/` (15 tests): network unreachable (loopback only), rootfs read-only (mount table checked), uid 10001 with zero capabilities and `NoNewPrivs`, no host env or canary secret in the container, hard timeout kill (SIGTERM ignored), fork bomb contained *and* the sandbox recovered, memory bomb killed with the sandbox surviving, detached daemons reaped, stdout and stderr capped, workspace size capped, containers removed. Agent-loop tests: step budget stops an unbounded agent, a long command is killed at the command timeout, shells and wrappers are blocked and never executed, and a secret the agent writes, prints and puts in its summary is redacted from every event and artifact. Path escapes (`..`, absolute paths, planted symlinks) and writes into `.git` are refused. |
+| Measured tokens/run and $/run from 10 pilot runs | **blocked** | Needs the real provider. `evoloop run-task` is ready for it (below). |
+
+**Sensitivity check.** One hardening flag at a time was removed from the container (`--network none`;
+`--read-only`; `--cap-drop`/`no-new-privileges`/`--user`), or a host secret was injected into its environment. The
+matching safety test failed in all 4 cases. The first version of the read-only test missed its mutant, because
+writes fail anyway for a non-root user; it now asserts the mount table. The fork-bomb test failed against the original
+reaper, which is what led to ADR-014.
+
+**Delivered.**
+* **Sandbox:** `runtime/sandbox/` (Docker sandbox, in-container file helper, PID-1 supervisor) and
+  `sandbox/images/agent/Dockerfile`.
+* **Agent runtime:** command policy, redaction, `BudgetGuard`, deterministic repo tar and digest verification, 11
+  tools with a required rationale, and the agent loop state machine with phase budgets, verify-before-finish gating
+  and reflection on failed tests.
+* **Providers:** OpenAI-compatible (retries, usage including cached and reasoning tokens, reasoning content
+  discarded), Recording, and Replay in strict and sequential modes.
+* **Trajectories:** local and in-memory artifact stores, a collecting sink, and trajectory assembly.
+* **Toy tasks:** three toy repos with hidden checks.
+* **CLI:** `evoloop run-task`. It runs one task in the sandbox with a fake, real or replayed provider, optionally
+  records model responses, and writes the trajectory and artifacts under `--out`. API keys come only from
+  `--api-key-env` and are redacted. Example: `configs/models/examples/openai-compatible-coder.example.yaml`.
+
+**Design changes (ADRs 014–017):**
+* ADR-014: the PID-1 supervisor resets the sandbox, triggered from outside the container. The fork-bomb test found
+  the earlier exec-based reaper silently failing.
+* ADR-015: the tool protocol.
+* ADR-016: strict and sequential replay. Strict replay cannot reproduce real-sandbox runs, because pytest timings
+  change tool output.
+* ADR-017: `RunPurpose.PILOT`.
+
+**Contract changes:**
+* `ChatMessage.tool_calls`, with a validator for tool messages.
+* `PolicyViolation` event.
+* `SandboxSpec`, which `ExperimentConfig.sandbox` now uses.
+* `RetrievedItem.text`, `Trajectory.sandbox_image_id`, and the `ArtifactStore` protocol.
+
+**Known limitations:**
+* Token counts from the fake provider are byte/4 estimates, not a tokenizer. A 5-step toy run uses about 3.4k prompt
+  tokens with them, which says nothing about real cost.
+* Docker mounts the tmpfs workspace `noexec`. Agent code runs through `python -m …`, but `./script` will not run. This
+  is acceptable for EvoBench (Python-only); revisit if tasks need executables.
+* The supervisor runs as the agent's uid, so agent code can kill it. That only destroys its own sandbox (`env_error`).
+* Docker-backed tests take about 4 minutes on this host (i3, Docker Desktop). There is still no CI.
+* Trajectories are written as JSON files. Persistence is M2.
+
+**Risks before finishing M1 and starting M2:**
+* R1/R2 (budget, provider) are still open, and they now block M1 itself.
+* Real models may drive the loop differently from scripts: malformed tool calls, rationale omissions, long outputs.
+  The pilot will show whether the `LoopSettings` limits need tuning before any experiment.

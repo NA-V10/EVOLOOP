@@ -261,18 +261,23 @@ B0–B3 run the same loop with steps disabled or replaced (methodology §3.1).
 |---|---|
 | Isolation | One fresh container per run (`agent` image) and per grading (`grader` image). Images are pinned by digest. |
 | Network | `--network none` for agent and grader containers. The orchestrator makes LLM calls outside the sandbox. |
-| Filesystem | `--read-only` root, tmpfs `/tmp`, and a workspace volume containing a *copy* of the task repo. No host bind mounts of project or secrets directories. |
+| Filesystem | `--read-only` root, tmpfs `/tmp`, and a tmpfs `/workspace` (size-capped). The task repo is streamed in as a deterministic tar via `docker exec -i tar`, so there are no host bind mounts or volumes at all. File tools go through an in-container helper that resolves paths with `realpath` and refuses anything outside `/workspace` and any write into `.git`. The harness runs git with hooks and fsmonitor disabled. |
 | Privileges | Non-root UID, `--cap-drop ALL`, `--security-opt no-new-privileges`, `--pids-limit 256`. |
-| Resources | `--cpus 1 --memory 1g` (configurable), per-command timeout, per-run wall-clock timeout with hard kill. |
-| Commands | Allowlist of executables (`python`, `pytest`, `ruff`, `mypy`, `git`, `rg`, `ls`, `cat`…), argument checks, deny patterns. Every command is audited as an event. |
+| Resources | `--cpus 1 --memory 1g` (configurable, `SandboxSpec`), per-command `timeout -s KILL` inside the container plus a host-side deadline that destroys the sandbox, per-run wall-clock and step budgets (`BudgetGuard`), capped stdout and stderr. |
+| Commands | Argument vectors only (no shell). Allowlist of executables (`python`, `pytest`, `ruff`, `mypy`, `git`, `rg`, `ls`, `cat`…). Shells and wrappers (`sh`, `bash`, `env`, `xargs`, `nohup`…) are denied, along with argument checks and deny patterns. A blocked command is a `policy_violation` event and never executes. Every command is audited as an event. |
+| Processes | PID 1 is a small supervisor that reaps zombies. After every command the host signals it (`docker kill -s USR1`, which needs no new process in the container) to kill every other process, then waits via `docker top` until it is alone. A sandbox that cannot be reset is destroyed (ADR-014). |
 | Secrets | API keys exist only in the orchestrator process and are never passed to containers. Redaction happens at the event sink. A safety test plants canary secrets and asserts they never appear in trajectories or artifacts. |
 | Benchmark integrity | Hidden tests and reference solutions live in `benchmarks/sealed/`, mounted read-only into grader containers only. A sha256 manifest is verified before every evaluation, and a mismatch aborts the evaluation. |
 | Evaluation criteria | Not part of `HarnessSchema`, so candidates cannot express a change to them. Promotion thresholds live in experiment config, which is frozen at experiment start (its config hash is checked at every gate). |
 | Human approval | High-risk patches go to an approval queue in the dashboard. Decisions are written to the audit log. |
 | Audit | Append-only `audit.audit_log` covering promotions, rollbacks, approvals, pointer moves and config freezes. |
 
-Windows note: Docker Desktop runs on the WSL2 backend. Workspaces live in Docker volumes (not NTFS bind mounts) for
+Windows note: Docker Desktop runs on the WSL2 backend. Workspaces live in container tmpfs (not NTFS bind mounts) for
 speed and to avoid permission quirks.
+
+Every row above that concerns the agent sandbox is exercised against the real image by `tests/safety/` (M1). Removing
+`--network none`, `--read-only`, or the privilege flags, or leaking an env var into the container, makes a safety test
+fail; this was checked by mutation.
 
 ## 7. Repository layout
 

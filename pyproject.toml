@@ -7,9 +7,11 @@ requires-python = ">=3.12,<3.14"
 dependencies = [
     "pydantic>=2.10,<3",
     "pyyaml>=6.0",
+    "httpx>=0.28,<1",
 ]
 
 [project.scripts]
+evoloop = "evoloop.cli:main"
 evoloop-schemas = "evoloop.contracts.schema_export:main"
 
 [dependency-groups]
@@ -34,6 +36,8 @@ packages = ["src/evoloop"]
 line-length = 120
 target-version = "py312"
 src = ["src", "tests"]
+# Toy task fixtures are pinned by content digest (tasks.yaml); never lint-fix or reformat them.
+extend-exclude = ["benchmarks/toy/repos", "benchmarks/toy/checks"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "C4", "PT", "N", "ANN", "S", "TID"]
@@ -41,7 +45,7 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "C4", "PT", "N", "ANN", "
 ignore = ["ANN401", "RUF001", "RUF002", "RUF003"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101", "ANN", "S603", "S607", "S311", "PT018"]  # asserts, subprocess, seeded random, compound asserts
+"tests/**" = ["S101", "ANN", "S603", "S607", "S311", "PT018", "S108"]  # asserts, subprocess, seeded random, compound asserts, container /tmp paths
 
 # ---------------------------------------------------------------- mypy
 [tool.mypy]
@@ -59,6 +63,9 @@ warn_required_dynamic_aliases = true
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra --strict-markers"
+markers = [
+    "docker: needs a running Docker engine and the evoloop/agent-sandbox:1 image (skipped otherwise)",
+]
 xfail_strict = true
 
 # ---------------------------------------------------------------- import-linter (ADR-004, M0-T8)

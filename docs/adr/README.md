@@ -6,6 +6,7 @@ Status values: Proposed → Accepted / Rejected / Superseded.
 * ADR-011 to ADR-013: **Accepted** (made during M0 implementation, 2026-12-26; listed in the M0 report for review).
 * ADR-014 to ADR-017: **Accepted** (made during M1 implementation, 2026-12-26; listed in the M1 report for review).
 * ADR-018: **Accepted** (EvoBench pilot, 2026-12-26; listed in the M1 report for review).
+* ADR-019: **Accepted** (real-provider pilot, 2026-12-26; listed in the M1 report for review).
 
 ---
 
@@ -185,3 +186,19 @@ and pretraining contamination if the repository is ever published).
   addresses it with a separate grader image, hidden tests the code under test cannot read, and results attested
   outside the test process.
 * The pilot grader uses the agent image. ADR-004's separate grader image arrives in M6.
+
+## ADR-019 Real-provider spend is capped by an append-only ledger
+**Context.** The pilot budget is ₹100 (about $0.90 after GST). The per-run `max_usd` limit (`BudgetGuard`) bounds one
+run, but nothing bounded the total across runs, and a mistyped loop of runs could spend the whole budget.
+**Decision.** `runtime/spend.py` keeps an append-only JSONL ledger (default `var/spend/ledger.jsonl`, gitignored
+under `var/`). Every command that can call a real (non-replay `openai_compatible`) provider needs a total budget
+(`--budget-usd` or `EVOLOOP_BUDGET_USD`) and refuses to start unless the worst case fits what is left: for
+`run-task`, its `max_usd` plus $0.01 overshoot (one model call can cross the per-run limit); for `check-provider`,
+one call at `max_output_tokens`. Each finished request or run appends its computed cost and token counts, never
+request content or keys. The API key is read from the environment, which the CLI fills from a gitignored `.env`
+(existing variables win); `OPENAI_API_KEY` is the default for `api.openai.com`.
+**Consequences.** Costs are computed from the model config's `pricing`, not taken from the provider's bill. If the
+prices are wrong, the cap is wrong by the same factor, so the prices must be checked against the provider's billing
+(the gpt-6-luna prices are marked unverified). The ledger is per machine: it does not see spend from other machines
+or tools using the same key. `ModelConfig.reasoning_effort` (optional, sent only when set) was added in the same
+change; it is part of the config hash.

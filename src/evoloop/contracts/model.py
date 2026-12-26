@@ -26,7 +26,10 @@ class ModelConfig(Contract):
     provider: Literal["openai_compatible", "fake", "replay"]
     model_id: Annotated[str, StringConstraints(min_length=1, max_length=200)]
     base_url: str | None = None
-    temperature: Annotated[float, Field(ge=0.0, le=2.0)] = 0.0
+    temperature: Annotated[float, Field(ge=0.0, le=2.0)] | None = 0.0
+    """None: do not send a temperature (some models accept only their default)."""
+    reasoning_effort: Literal["none", "minimal", "low", "medium", "high"] | None = None
+    """None: do not send it (provider default). Part of the config hash, so runs at different efforts never mix."""
     top_p: Annotated[float, Field(gt=0.0, le=1.0)] | None = None
     max_output_tokens: PosInt = 4096
     seed: int | None = None

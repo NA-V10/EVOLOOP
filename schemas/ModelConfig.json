@@ -87,6 +87,25 @@
       "title": "Provider",
       "type": "string"
     },
+    "reasoning_effort": {
+      "anyOf": [
+        {
+          "enum": [
+            "none",
+            "minimal",
+            "low",
+            "medium",
+            "high"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Reasoning Effort"
+    },
     "schema_version": {
       "const": "model/1",
       "default": "model/1",
@@ -106,11 +125,18 @@
       "title": "Seed"
     },
     "temperature": {
+      "anyOf": [
+        {
+          "maximum": 2.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
       "default": 0.0,
-      "maximum": 2.0,
-      "minimum": 0.0,
-      "title": "Temperature",
-      "type": "number"
+      "title": "Temperature"
     },
     "top_p": {
       "anyOf": [

@@ -12,6 +12,7 @@ import asyncio
 import json
 import time
 from typing import Any, Literal
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -43,12 +44,16 @@ def to_wire_messages(messages: tuple[ChatMessage, ...]) -> list[dict[str, Any]]:
 
 
 def build_payload(config: ModelConfig, request: ChatRequest) -> dict[str, Any]:
-    payload: dict[str, Any] = {
-        "model": config.model_id,
-        "messages": to_wire_messages(request.messages),
-        "temperature": config.temperature,
-        "max_tokens": config.max_output_tokens,
-    }
+    payload: dict[str, Any] = {"model": config.model_id, "messages": to_wire_messages(request.messages)}
+    if config.temperature is not None:
+        payload["temperature"] = config.temperature
+    if config.reasoning_effort is not None:
+        payload["reasoning_effort"] = config.reasoning_effort
+    # OpenAI's own API replaced max_tokens with max_completion_tokens (required by its newer models); other
+    # OpenAI-compatible servers (vLLM, llama.cpp, Ollama) still use max_tokens.
+    host = urlsplit(config.base_url or "").hostname or ""
+    limit_key = "max_completion_tokens" if host == "api.openai.com" else "max_tokens"
+    payload[limit_key] = config.max_output_tokens
     if config.top_p is not None:
         payload["top_p"] = config.top_p
     seed = request.seed if request.seed is not None else config.seed
@@ -158,7 +163,7 @@ class OpenAICompatibleProvider:
                 continue
             if resp.status_code >= 400:
                 # The response body may echo request details; keep it short.
-                raise ProviderError(f"HTTP {resp.status_code}: {resp.text[:300]}", status=resp.status_code)
+                raise ProviderError(f"HTTP {resp.status_code}: {resp.text[:1500]}", status=resp.status_code)
             try:
                 body = resp.json()
             except ValueError as exc:

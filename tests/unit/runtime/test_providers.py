@@ -206,3 +206,25 @@ def test_sequential_replay_tolerates_divergent_inputs(tmp_path: Path) -> None:
     assert replay.divergences == [1] and replay.remaining == 0
     with pytest.raises(ReplayMissError, match="exhausted"):
         asyncio.run(replay.complete(req))
+
+
+def test_openai_host_uses_max_completion_tokens_and_optional_temperature() -> None:
+    from evoloop.runtime.providers.openai_compat import build_payload
+
+    official = CFG.model_copy(update={"base_url": "https://api.openai.com/v1", "temperature": None})
+    payload = build_payload(official, request(official))
+    assert payload["max_completion_tokens"] == 512 and "max_tokens" not in payload
+    assert "temperature" not in payload and "reasoning_effort" not in payload
+    assert build_payload(CFG, request())["max_tokens"] == 512
+    effort = official.model_copy(update={"reasoning_effort": "none"})
+    assert build_payload(effort, request(effort))["reasoning_effort"] == "none"
+
+
+def test_luna_config_loads() -> None:
+    from evoloop.experiments.catalog import load_yaml_contract
+    from tests.factories import CONFIGS
+
+    cfg = load_yaml_contract(CONFIGS / "models" / "openai-gpt-6-luna-coder.yaml", ModelConfig)
+    assert cfg.model_id == "gpt-6-luna" and cfg.base_url == "https://api.openai.com/v1"
+    assert cfg.pricing.usd_per_mtok_prompt > 0 and cfg.pricing.usd_per_mtok_completion > 0
+    assert cfg.reasoning_effort == "none"

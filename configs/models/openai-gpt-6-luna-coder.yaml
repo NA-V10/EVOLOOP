@@ -1,0 +1,15 @@
+# Coder model for the M1 real-provider pilot: OpenAI gpt-6-luna.
+# Pricing ($/1M tokens, USD) as listed by third-party price trackers in Dec 2026: input $0.10, cached input $0.01,
+# output $0.50. Not yet confirmed against OpenAI's own pricing page: check https://openai.com/api/pricing before
+# relying on cost numbers, and bump `pricing.version` if anything changes.
+# The API key is not stored here: it comes from OPENAI_API_KEY in .env (gitignored).
+schema_version: model/1
+workload: coder
+provider: openai_compatible
+model_id: gpt-6-luna
+base_url: https://api.openai.com/v1
+temperature: 0.0  # set to null if the model rejects a temperature (check-provider will show the error)
+reasoning_effort: none  # this model rejects tool calls at its default effort in Chat Completions; none is also cheapest
+max_output_tokens: 4096
+seed: 0
+pricing: {version: openai-2026-12-unverified, usd_per_mtok_prompt: 0.10, usd_per_mtok_completion: 0.50, usd_per_mtok_cached: 0.01}

@@ -19,6 +19,11 @@ plane writes. A safety test asserts that `evoloop_learner` gets a permission err
 Immutability: tables marked **(I)** have a trigger that rejects `UPDATE`/`DELETE`. Status changes go into separate
 event tables.
 
+**Implemented so far (M2):** the trajectory, artifact, registry and audit tables, in `core` and `sealed`
+(`src/evoloop/db/tables.py`, migration `0001_m2`). Where the implementation departs from this draft (no `agent_id`
+on versions, a join table instead of `model_config_ids[]`, extra trajectory columns, sealed copies of the event and
+artifact tables, and tables deferred to later milestones) is listed in ADR-020.
+
 ### Benchmark and tasks
 * **benchmark_versions (I)**: `id, name, version, manifest_sha256, task_count, frozen_at, notes`
 * **repositories (I)**: `id, benchmark_version_id, name, origin_url, commit_sha, license, test_cmd`

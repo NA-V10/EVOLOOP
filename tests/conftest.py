@@ -4,6 +4,10 @@ from __future__ import annotations
 
 import pytest
 
+from tests.pg_support import pg_db, pg_empty, pg_template
+
+__all__ = ["pg_db", "pg_empty", "pg_template"]
+
 
 @pytest.fixture(autouse=True)
 def _no_dotenv(monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory) -> None:

@@ -23,7 +23,7 @@ from evoloop.registry.store import PostgresRegistry
 from evoloop.trajectory.sinks import SinkError
 from evoloop.trajectory.store import TrajectoryStore
 from tests import factories
-from tests.db_samples import child_bundle, register_basics, sample_trajectory, tracking_store
+from tests.db_samples import child_bundle, populate_memory, register_basics, sample_trajectory, tracking_store
 from tests.pg_support import requires_postgres
 
 pytestmark = requires_postgres
@@ -64,6 +64,7 @@ async def populate(engine: AsyncEngine) -> tuple[str, str]:
     artifacts = tracking_store()
     core = sample_trajectory(artifacts)
     await TrajectoryStore(engine).save(core, artifacts.records.values())
+    await populate_memory(engine, [core])
     sealed = sample_trajectory(artifacts, purpose=RunPurpose.TEST_EVAL)
     await TrajectoryStore(engine, sealed_trajectories).save(sealed, artifacts.records.values())
     return core.trajectory_id, sealed.trajectory_id

@@ -32,6 +32,8 @@ import yaml
 
 from evoloop.cli_db import DbCliError, add_db_role_arg, artifact_root, db_command, engine_for, trajectories_command
 from evoloop.cli_db import add_parsers as add_db_parsers
+from evoloop.cli_memory import add_parsers as add_memory_parsers
+from evoloop.cli_memory import analyze_command, experiences_command, memory_command
 from evoloop.contracts.enums import RunPurpose, Workload
 from evoloop.contracts.harness import HarnessBundle
 from evoloop.contracts.model import ChatMessage, ChatRequest, ModelConfig, ToolSchema
@@ -490,6 +492,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_db_role_arg(rp)
 
     add_db_parsers(sub)
+    add_memory_parsers(sub)
 
     cp = sub.add_parser("check-provider", help="one cheap request to verify the API key, model id and parameters")
     cp.add_argument("--model", required=True, help="ModelConfig YAML (provider='openai_compatible')")
@@ -524,6 +527,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             summary = asyncio.run(db_command(args))
         elif args.command == "trajectories":
             summary = asyncio.run(trajectories_command(args))
+        elif args.command == "analyze":
+            summary = asyncio.run(analyze_command(args))
+        elif args.command == "experiences":
+            summary = asyncio.run(experiences_command(args))
+        elif args.command == "memory":
+            summary = asyncio.run(memory_command(args))
         elif args.command == "replay":
             summary = asyncio.run(replay(args))
         else:

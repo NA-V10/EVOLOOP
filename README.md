@@ -4,8 +4,8 @@ Research platform for **REPO: Recursive Experience-to-Policy Optimization**. It 
 learns *which improvement strategies work* (using a contextual bandit over verified outcomes) outperforms agents that
 use fixed reflection, experience learning, or non-adaptive evolution.
 
-Status: **Milestone 2** (persistence) in progress; Milestones 0 and 1 are complete. No experiment has been run, and no
-results exist yet.
+Status: **Milestone 3** (experience analysis and memory) awaiting review; Milestones 0 to 2 are complete. No
+experiment has been run, and no results exist yet.
 
 * Design documents: [docs/](docs/README.md)
 * Implementation plan and milestone status: [docs/implementation-plan.md](docs/implementation-plan.md)
@@ -20,8 +20,9 @@ uv sync                                   # create .venv with dev tools
 uv run python scripts/check.py            # every gate: ruff, format, mypy --strict, import-linter, schemas, pytest
 ```
 
-Tests that need Docker or Postgres are marked `docker` / `postgres` and skip cleanly when either is unavailable.
-Postgres tests create and drop their own databases; they never touch the development database.
+Tests that need Docker, Postgres or the Qdrant server are marked `docker` / `postgres` / `qdrant` and skip cleanly
+when one is unavailable. Postgres tests create and drop their own databases, and Qdrant tests use their own collection
+prefix; they never touch development data.
 
 **Database** (Postgres 16, `docker-compose.yml`, listening on 127.0.0.1 only):
 
@@ -29,6 +30,19 @@ Postgres tests create and drop their own databases; they never touch the develop
 docker compose up -d postgres             # credentials from .env (EVOLOOP_PG_*)
 uv run evoloop db upgrade                 # migrate (owner account)
 uv run evoloop db roles                   # logins for evoloop_learner / evoloop_eval (passwords from .env)
+docker compose up -d qdrant               # vector index (EVOLOOP_QDRANT_API_KEY from .env; 127.0.0.1 only)
+```
+
+**Analysis and memory** (train/skill-trial runs only; pilot runs are refused, ADR-017):
+
+```bash
+uv run evoloop analyze                    # unanalyzed runs -> experiences + episodic memory
+uv run evoloop experiences stats          # failures/inefficiencies by category and attribution
+uv run evoloop memory consolidate         # cluster; recurring patterns -> semantic knowledge (with provenance)
+uv run evoloop memory search "re-run the visible tests" --type semantic   # every retrieval is logged
+uv run evoloop memory snapshot            # freeze item versions; search --snapshot <id> retrieves from it only
+uv run evoloop memory trace <item_id>     # provenance back to trajectories
+uv run evoloop memory reindex             # rebuild Qdrant from Postgres
 ```
 
 **Runs**:
@@ -52,7 +66,12 @@ src/evoloop/evaluation/   VerifiedReward factory (only issuer of rewards); seale
 src/evoloop/metrics/      Research metrics as pure functions
 src/evoloop/experiments/  Config catalog/resolution, fairness checker
 src/evoloop/benchmark/    Repository-disjoint split assigner
-src/evoloop/runtime/      Providers (FakeProvider in M0)
+src/evoloop/runtime/      Agent loop, tools, sandbox, providers
+src/evoloop/trajectory/   Trajectory sinks, Postgres store, replay comparison
+src/evoloop/registry/     Versioned harness registry (Postgres)
+src/evoloop/db/           Postgres tables, migrations, settings
+src/evoloop/analysis/     Deterministic extractors, attribution gate, LLM classifier, experience store, clustering
+src/evoloop/memory/       Memory store (versioned, provenance, snapshots, logged retrieval), Qdrant index, consolidation
 configs/                  Harness v0, model configs, example B0-B4 experiment configs
 benchmarks/evobench/      Public benchmark manifests (sealed material is never committed)
 schemas/                  Generated JSON Schemas (checked in CI)

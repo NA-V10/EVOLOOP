@@ -11,6 +11,7 @@ dependencies = [
     "sqlalchemy[asyncio]>=2.0.36,<3",
     "asyncpg>=0.30,<1",
     "alembic>=1.14,<2",
+    "qdrant-client>=1.12,<2",
 ]
 
 [project.scripts]
@@ -69,6 +70,7 @@ addopts = "-ra --strict-markers"
 markers = [
     "docker: needs a running Docker engine and the evoloop/agent-sandbox:1 image (skipped otherwise)",
     "postgres: needs a reachable Postgres (docker compose up -d postgres; skipped otherwise)",
+    "qdrant: needs a reachable Qdrant server (docker compose up -d qdrant; skipped otherwise)",
 ]
 xfail_strict = true
 
@@ -101,6 +103,12 @@ name = "Learning plane cannot reach evaluation (sealed store, reward factory) or
 type = "forbidden"
 source_modules = ["evoloop.analysis", "evoloop.memory", "evoloop.evolution", "evoloop.meta"]
 forbidden_modules = ["evoloop.evaluation", "evoloop.benchmark", "evoloop.db.sealed_tables"]
+
+[[tool.importlinter.contracts]]
+name = "Analysis and memory never execute agent code: no runtime (sandbox, tools, agent loop) imports"
+type = "forbidden"
+source_modules = ["evoloop.analysis", "evoloop.memory"]
+forbidden_modules = ["evoloop.runtime", "evoloop.cli", "evoloop.cli_db", "evoloop.cli_memory"]
 
 [[tool.importlinter.contracts]]
 name = "Trajectory collector and registry cannot read the sealed store"

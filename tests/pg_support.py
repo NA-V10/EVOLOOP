@@ -5,8 +5,9 @@ Credentials: ``EVOLOOP_PG_*`` from the process environment, else those keys only
 value from it, so API keys never reach tests). Every test gets its own database cloned from a migrated template and
 dropped afterwards, so tests never touch the development database.
 
-Roles are cluster-wide, so tests never set role passwords: they connect as the owner and ``SET ROLE`` to the
-restricted role, which is subject to exactly the same privilege checks.
+Roles are cluster-wide, so tests never set role passwords: they connect as the owner and assume the restricted role
+through the ``role`` startup parameter (``make_engine(assume_role=...)``), which is subject to exactly the same
+privilege checks.
 """
 
 from __future__ import annotations

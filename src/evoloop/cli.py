@@ -2,6 +2,7 @@
 
 * ``evoloop run-task`` runs one task once in the Docker sandbox and writes a trajectory. With ``--sealed`` it also
   grades the final patch against the task's sealed bundle (pilot grader).
+* ``evoloop candidates ...`` and ``evoloop lineage`` drive the evolution engine (M5; see ``evoloop.cli_evolution``).
 * ``evoloop experiment run`` runs baselines B0-B2 on a pilot split (M4; see ``evoloop.cli_experiment``).
 * ``evoloop bench-build`` builds a benchmark (public specs and base trees, sealed bundles and lock) from its sealed
   source; ``evoloop bench-validate`` checks every task in the sandbox (research-methodology section 4).
@@ -33,6 +34,8 @@ import yaml
 
 from evoloop.cli_db import DbCliError, add_db_role_arg, artifact_root, db_command, engine_for, trajectories_command
 from evoloop.cli_db import add_parsers as add_db_parsers
+from evoloop.cli_evolution import add_parsers as add_evolution_parsers
+from evoloop.cli_evolution import candidates_command, lineage_command
 from evoloop.cli_experiment import add_parsers as add_experiment_parsers
 from evoloop.cli_experiment import experiment_command
 from evoloop.cli_memory import add_parsers as add_memory_parsers
@@ -499,6 +502,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_db_parsers(sub)
     add_memory_parsers(sub)
     add_experiment_parsers(sub)
+    add_evolution_parsers(sub)
 
     cp = sub.add_parser("check-provider", help="one cheap request to verify the API key, model id and parameters")
     cp.add_argument("--model", required=True, help="ModelConfig YAML (provider='openai_compatible')")
@@ -539,6 +543,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             summary = asyncio.run(experiences_command(args))
         elif args.command == "memory":
             summary = asyncio.run(memory_command(args))
+        elif args.command == "candidates":
+            summary = asyncio.run(candidates_command(args))
+        elif args.command == "lineage":
+            summary = asyncio.run(lineage_command(args))
         elif args.command == "experiment":
             summary = asyncio.run(experiment_command(args))
         elif args.command == "replay":

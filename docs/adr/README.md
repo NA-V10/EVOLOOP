@@ -9,7 +9,8 @@ Status values: Proposed → Accepted / Rejected / Superseded.
 * ADR-019: **Accepted** (real-provider pilot, 2026-12-26; listed in the M1 report for review).
 * ADR-020, ADR-021: **Accepted** (M2 persistence, 2026-12-26; approved with the M2 merge).
 * ADR-022: **Accepted** (M3 analysis and memory, 2026-12-26; approved with the M3 merge). Amends ADR-007.
-* ADR-023: **Proposed** (M4 baselines and skills, 2026-12-26; listed in the M4 report for review).
+* ADR-023: **Accepted** (M4 baselines and skills, 2026-12-26; approved with the M4 merge).
+* ADR-024: **Proposed** (M5 candidates and archive, 2026-12-27; listed in the M5 report for review).
 
 ---
 
@@ -404,3 +405,61 @@ skill-in-trial, version match), and the contract and runtime checks (allowed ste
 the harness/library match). Residual risk: test-phase retrieval logs still record *which* memory items a test
 query returned (not the query), which is weak information about test tasks. The pilot's trial evidence is small (2
 pairs), so a validated skill is a hypothesis worth testing at scale in M8, not a finding.
+
+## ADR-024 Candidates: deterministic risk, an archive that keeps everything, human-only approval, a git harness store
+**Context.** M5 turns evidence into candidate harnesses: a parent plus a `HarnessPatch` proposed by the improver
+model. The proposal is untrusted. It must not choose its own risk, edit paths outside its strategy arm, see how it
+will be judged, or skip human review when it widens what the agent may do. Every candidate, good or bad, must stay
+in the archive with its lineage, because M6 selection and M7 credit assignment read that history.
+**Decision.**
+* **The generator sees only what it may change.** `CandidateGenerator` shows the model the arm's allowed paths with
+  their current values (absent paths marked "use op add"), the evidence (failure category, lesson, experience ids,
+  task count) and earlier proposals to differ from. It never sees benchmark names, tests, graders, scores, the
+  evaluation plan or the promotion rule (unit test). It must answer with one `propose_patch` tool call; replies
+  without one, with a malformed patch, or without a description and expected benefit are rejected and counted. Its
+  claims about cost and regression risk are stored as claims, never used for decisions.
+* **Risk comes from the classifier only.** `classify_risk` (deterministic, per path) sets `risk_level`; the proposal
+  has no say. The database recomputes a floor from the same frozen rules (`candidate_floor_risk`) and refuses a row
+  that states a lower risk, and recomputes the arm's allow-list (`candidate_forbidden_path`, prefix match with
+  `starts_with`, never `LIKE`).
+* **The archive keeps everything.** A patch that does not apply, is a no-op, breaks the bundle contract or touches a
+  path outside its arm is stored with status `invalid` and the reason, no child and no commit. Valid candidates get a
+  child bundle, a git commit and a `mutation` lineage edge that names the candidate. Rows are immutable except
+  `status`, `approval_state` and `approval_note`; delete and truncate are refused.
+* **High risk waits for a human.** High ⇔ `approval_state = pending` ⇔ `status = awaiting_approval`, at insert and
+  in the contract. Only a role that is neither the learner nor the evaluation plane (the human operator) may decide,
+  with a non-empty note, and only `pending → approved` (status back to `proposed`) or `pending → denied` (status
+  `rejected`). The trigger checks the role itself, so a mistakenly widened grant still cannot let the learner or the
+  evaluation plane approve (tested by widening the grant inside a rolled-back transaction). Every decision and
+  status move is written to `audit.audit_log` with the actor and note.
+* **The lifecycle belongs to the evaluation plane.** The learner may insert candidates but not update them; the
+  evaluation role may update only `status`, along `proposed → screening → confirming → promoted | rejected` (and
+  `screening → rejected`). M6 drives these moves.
+* **Git harness store.** A bare repository (`EVOLOOP_HARNESS_STORE`, default `var/harness-store`, gitignored),
+  written with plumbing only (`hash-object`, `mktree`, `commit-tree`, `update-ref`) under a fixed identity and fixed
+  dates, so the same bundle and parent always give the same commit. Each version has `refs/versions/<hex>`; each
+  candidate has one branch `refs/heads/candidates/<id>` holding `harness.json` and `candidate.json`. Reading a
+  commit re-validates the bundle and checks its content hash, so a tampered store is detected. All git I/O is bytes
+  (Windows text mode would turn file names into `harness.json\r`).
+* **Parent selection.** `best` (score, then fewer children, then hash), `tournament`, or `archive` sampling with
+  weight `(score + 0.05) / (1 + n_children)`: every entry, unscored stepping stones included, stays reachable, and
+  heavily expanded parents are penalised. Entries are sorted by hash first, so the same seed gives the same parent
+  whatever the input order.
+* **Lineage is queryable.** `PostgresRegistry.lineage(hash, "ancestors" | "descendants")` walks edges with a
+  recursive query (depth limit 1000) and returns each edge's relation, candidate and depth; the CLI exposes it as
+  `evoloop lineage`.
+
+**Deviations from data-model.md.**
+* `candidates` stores parent and child by content hash (foreign keys to `agent_versions.content_hash`), not by id,
+  and the full `Candidate` contract in `payload` (checked against the columns at insert) instead of one column per
+  field. Added columns: `scope`, `invalid_reason`, `git_commit`, `approval_note`, `created_by`.
+* `improvement_episodes` is not created yet: nothing is evaluated or promoted before M6, so there is no reward to
+  record.
+
+**Consequences.** Removing any one of the database guards (start status, approval note at insert, payload match,
+non-empty ops, invalid-never-approved, forbidden path, risk floor and its mapping, high ⇔ pending ⇔ awaiting, child
+commit, immutability, learner role, human-only role, approval transitions, note-with-decision, status transitions,
+delete, lineage match) or the Python checks (classifier risk, proposal-parent match, store hash check, archive
+weights, the floor, hash ordering, duplicate entries) made a test fail. Residual risk: the risk rules are
+per-path and conservative, not semantic, so a low-risk path can still carry a harmful instruction text; M6
+evaluation, not risk classification, is what stops a harmful low-risk candidate from being promoted.

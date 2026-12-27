@@ -1,0 +1,117 @@
+{
+  "$defs": {
+    "PromotionKind": {
+      "description": "A promotion-gate record (ADR-025). Only ``promote``, ``rollback`` and ``initialize`` move an active pointer.",
+      "enum": [
+        "promote",
+        "reject",
+        "rollback",
+        "initialize"
+      ],
+      "title": "PromotionKind",
+      "type": "string"
+    }
+  },
+  "$id": "https://evoloop.local/schemas/Promotion.json",
+  "additionalProperties": false,
+  "description": "One promotion-gate record (ADR-025): a promotion or rejection of a candidate, a rollback, or the initial\npointer of an (experiment, agent). Written only by the evaluation plane or a human operator.",
+  "properties": {
+    "agent_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+      "title": "Agent Id",
+      "type": "string"
+    },
+    "candidate_id": {
+      "anyOf": [
+        {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Candidate Id"
+    },
+    "comparison_ids": {
+      "default": [],
+      "items": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+        "type": "string"
+      },
+      "title": "Comparison Ids",
+      "type": "array"
+    },
+    "experiment_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+      "title": "Experiment Id",
+      "type": "string"
+    },
+    "from_version_hash": {
+      "anyOf": [
+        {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "From Version Hash"
+    },
+    "kind": {
+      "$ref": "#/$defs/PromotionKind"
+    },
+    "promotion_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+      "title": "Promotion Id",
+      "type": "string"
+    },
+    "reason": {
+      "maxLength": 4000,
+      "minLength": 1,
+      "title": "Reason",
+      "type": "string"
+    },
+    "rule_hash": {
+      "anyOf": [
+        {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Rule Hash"
+    },
+    "to_version_hash": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "To Version Hash",
+      "type": "string"
+    }
+  },
+  "required": [
+    "promotion_id",
+    "kind",
+    "experiment_id",
+    "agent_id",
+    "to_version_hash",
+    "reason"
+  ],
+  "title": "Promotion",
+  "type": "object"
+}

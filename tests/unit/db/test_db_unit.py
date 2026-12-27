@@ -13,6 +13,7 @@ from evoloop.contracts.enums import RunOutcome, RunPurpose, Workload
 from evoloop.db import migrate, tables
 from evoloop.db.settings import DbConfigError, DbSettings
 from evoloop.db.tables import CORE_PURPOSES, IMMUTABLE_TABLES, LINEAGE_RELATIONS, VERSION_ORIGINS, metadata
+from evoloop.evaluation.gate import EPS
 from evoloop.evolution.patching import ALLOWED_PATHS, RISK_RULES
 from evoloop.trajectory.artifacts import InMemoryArtifactStore
 from evoloop.trajectory.sinks import SinkError
@@ -49,7 +50,7 @@ def test_settings_never_expose_the_password() -> None:
 def test_frozen_migration_values_match_the_current_contracts() -> None:
     """Migrations copy enum values as literals. If a contract enum changes, this fails: write a new migration
     rather than editing an applied one."""
-    m1, m2, m3, m4 = migration("0001"), migration("0002"), migration("0003"), migration("0004")
+    m1, m2, m3, m4, m5 = (migration(f"000{i}") for i in range(1, 6))
     assert tuple(Workload) == m1.WORKLOADS
     assert tuple(RunOutcome) == m1.OUTCOMES
     assert m1.CORE_PURPOSES == CORE_PURPOSES
@@ -63,13 +64,19 @@ def test_frozen_migration_values_match_the_current_contracts() -> None:
     assert m2.LEARNING_PURPOSES == tables.LEARNING_PURPOSES
     assert m3.SKILL_STATUSES == tables.SKILL_STATUSES and m3.ARMS == tables.TRIAL_ARMS
     assert m3.SOURCES == tables.PROVENANCE_SOURCES and m3.RELATIONS == tables.PROVENANCE_RELATIONS
-    assert m1.IMMUTABLE + m2.IMMUTABLE + m3.IMMUTABLE == IMMUTABLE_TABLES
+    assert m1.IMMUTABLE + m2.IMMUTABLE + m3.IMMUTABLE + m5.TABLES == IMMUTABLE_TABLES
     assert m4.STRATEGY_ARMS == tables.STRATEGY_ARMS and m4.RISK_LEVELS == tables.RISK_LEVELS
     assert m4.APPROVAL_STATES == tables.APPROVAL_STATES and m4.CANDIDATE_STATUSES == tables.CANDIDATE_STATUSES
     assert tuple((arm.value, p) for arm, prefixes in ALLOWED_PATHS.items() for p in prefixes) == m4.ALLOWED_PATHS
     assert tuple((p, risk.value) for p, risk in RISK_RULES) == m4.RISK_RULES
+    sealed = evoloop.db.sealed_tables
+    assert m5.PROMOTION_KINDS == tables.PROMOTION_KINDS and m5.EVAL_STAGES == sealed.EVAL_STAGES
+    assert m5.DECISIONS == sealed.DECISIONS and m5.EVAL_SPLITS == sealed.EVAL_SPLITS
+    assert m5.RUN_ROLES == sealed.RUN_ROLES and m5.ATTRIBUTIONS == sealed.ATTRIBUTIONS
+    assert float(m5.EPS) == EPS
     assert m2.down_revision == m1.revision and m3.down_revision == m2.revision and m4.down_revision == m3.revision
-    assert migrate.head_revision() == m4.revision
+    assert m5.down_revision == m4.revision
+    assert migrate.head_revision() == m5.revision
 
 
 def test_purposes_are_split_between_core_and_sealed() -> None:

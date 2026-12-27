@@ -464,7 +464,7 @@ caught.
 
 ## Milestone 5 report (2026-12-27)
 
-**Status: all three exit criteria met; awaiting your review.** Branch `m5-candidates`, not committed yet.
+**Status: approved and merged** (b0fc4df, merged to `main` as 72a62c8).
 
 Verified with `python scripts/check.py`: ruff, ruff format, mypy `--strict` on 105 source files, import-linter
 (6 kept, 0 broken), schema drift, and pytest (**720 passed, 0 skipped**, including the Docker, Postgres and
@@ -509,4 +509,65 @@ parent selection. Each got a test, and all were then caught.
   benchmark (R1).
 * The pilot test split is at ceiling for gpt-6-luna (M4), so M6 promotion decisions on it will mostly be "no
   difference"; that tests the gate's mechanics, not its power.
+
+## Milestone 6 report (2026-12-27)
+
+**Status: all five exit criteria met; awaiting your review.** Branch `m6-evaluation`.
+
+Verified with every gate of `scripts/check.py`, run as four parallel shards rather than through the script: 744 tests
+passed (all that pytest collects; none failed or skipped), and ruff, mypy --strict, import-linter and schema drift are
+clean. The run before it, through the script, had 2 failures out of 741; both are explained below.
+
+| Exit criterion | Status | Evidence |
+|---|---|---|
+| Leakage tests pass (learner role is denied on sealed) | **met** | `tests/integration/test_db_roles.py`: the learner can neither read, insert nor delete on any of the 8 sealed tables (trajectories and the 4 new evaluation tables). `test_evaluation.py`: the learner cannot read the evaluation records, write promotion records, or move or delete a pointer (grants, and the trigger even with a widened grant). |
+| Benchmark-tampering test aborts | **met** | `test_evaluation.py`: one edited hidden-test file in a real sealed bundle makes the evaluation raise `SealedIntegrityError` before any model call, run or row (no sealed rows, no frozen rule, the candidate still `proposed`). |
+| A regression candidate is rejected and preserved | **met** | Three scripted candidates: an outright regression (rejected at the screen), a net gain that breaks a task the parent solves (rejected at confirm on regression rate, 1/3 > 10%), and an unsafe one (a forbidden command: rejected at the screen on safety). Each keeps its child version, runs, task evaluations, comparisons and a `reject` record; the pointer never moves. |
+| An improving scripted candidate is promoted and traceable | **met** | Screen (4 tasks) and confirm (6 tasks × 2 repeats): parent 0.5, child 1.0, lower bound > 0, no regressions, promoted. The pointer leads to the `promote` record, its two comparisons, four benchmark runs, 32 task evaluations and 32 sealed `selection_eval` trajectories, paired by task, repeat and seed and interleaved; lineage names the candidate; the audit log shows each step and its actor. |
+| Rollback restores the pointer | **met** | Same test and `test_promotion_cli.py`: `evoloop rollback` (operator login) moves the pointer back to the parent with a `rollback` record and a reason; versions and evidence are untouched; a rollback to a non-ancestor, and any pointer move without a record, is refused. |
+
+**Delivered** (ADR-025).
+* **Grader**: `grade_patch(scan=True)` and `SealedGrader` add ruff and bandit on the changed Python files, in a new
+  grader image (`sandbox/images/grader`, the agent image plus pinned bandit 1.8.3). `TaskEvaluation` evidence is
+  stored as a sealed artifact; `SecurityFindings.bandit_ran` distinguishes "not scanned" from "no findings".
+* **Statistics and gate**: per-task paired outcomes, seeded paired bootstrap, regression rate, fault pairs dropped;
+  methodology §5.4 as a pure function; the rule frozen per experiment.
+* **Evaluation engine**: `PairedEvaluator.evaluate` (integrity first, preconditions, worst-case budget per stage,
+  interleaved paired runs in the sealed schema, grading, comparison, promote or reject).
+* **Registry**: pointer moves only through `initialize`, the gate, and `rollback(reason, to=ancestor)`, each with
+  a `Promotion` record; `promotions()` history.
+* **Database**: migration `0005_m6` (4 sealed evaluation tables, `core.promotions`, guards that recompute the
+  evaluator's numbers and decisions, the pointer guard, candidate-evidence checks; the learner lost write access to
+  pointers).
+* **CLI**: `evoloop pointer`, `evoloop promotions`, `evoloop rollback`.
+
+**Sensitivity check.** Each of 34 database guards, 20 Python defences and 5 grader-step defences was disabled in turn,
+and each makes a test fail. The first pass missed five: the check that a promotion cites its own candidate's
+comparisons, not counting the parent's safety violations, an environment fault that comes with a report, the salted
+screening subset, and the bootstrap quantile. Each got a test and was then caught.
+
+**Problems found by the full check.**
+* The grader ignored failures of its own commands. Grading tests failed intermittently (one in the full run, a
+  different one in a rerun). `docker exec` can fail transiently, and then exits 1 like pytest with failing tests, so a
+  grade could wrongly report "no test report". Worse, a failed or cut-off list of changed files would have left
+  tampered test files in place. Both weaknesses date from M1. Now every step is retried; a step that keeps failing in a
+  healthy sandbox fails the patch, and an unhealthy sandbox is an environment fault. Injected faults reproduce the
+  symptom; the original failures did not recur in 36 grades under load, so that they had this cause is inferred, not
+  observed.
+* An M5 archive test expected M5's lifecycle guard to answer first, but M6's evidence trigger now does. The test checks
+  that trigger, then disables it in its own database to keep covering the M5 guard.
+
+**Not done / known limitations:**
+* No real-provider evaluation has been run: every M6 test uses the scripted coder and grader, plus the real grader
+  image on the synthetic sealed bundle. A real paired evaluation on the pilot is cheap in runs but would need a
+  selection split, which the pilot does not have (ADR-023); it needs your go-ahead and a split decision.
+* `verified_rewards` and `improvement_episodes` are M7 (REPO consumes the comparisons there).
+* The bootstrap lower bound is not recomputed by the database; mypy is not run by the grader (untyped repositories).
+* Code under test still runs inside the pytest process, as in M1.
+
+**Risks before M7:**
+* Budget: $0.805 left. A real screen on 20 tasks is 40 runs (about $0.07 at M4 prices); a confirm on 80 tasks with
+  2 repeats is 320 runs, which the budget can afford only on a small selection split.
+* The pilot split is at ceiling for gpt-6-luna, so real comparisons would mostly be "no difference" (M4).
+* M7's bandit will see few rewards per run (R5); the gate's strictness directly limits how many it gets.
 

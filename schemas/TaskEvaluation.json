@@ -37,6 +37,11 @@
           "title": "Bandit Medium",
           "type": "integer"
         },
+        "bandit_ran": {
+          "default": false,
+          "title": "Bandit Ran",
+          "type": "boolean"
+        },
         "policy_violations": {
           "default": 0,
           "minimum": 0,
@@ -64,10 +69,17 @@
           "title": "Mypy Errors"
         },
         "ruff_violations": {
-          "default": 0,
-          "minimum": 0,
-          "title": "Ruff Violations",
-          "type": "integer"
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ruff Violations"
         }
       },
       "title": "StaticAnalysis",
@@ -162,6 +174,7 @@
       "default": {
         "bandit_high": 0,
         "bandit_medium": 0,
+        "bandit_ran": false,
         "policy_violations": 0
       }
     },
@@ -169,7 +182,7 @@
       "$ref": "#/$defs/StaticAnalysis",
       "default": {
         "mypy_errors": null,
-        "ruff_violations": 0
+        "ruff_violations": null
       }
     },
     "task_id": {

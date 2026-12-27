@@ -31,6 +31,7 @@ from tests.db_samples import (
     sample_trajectory,
     tracking_store,
 )
+from tests.evaluation_support import GOOD, archive_candidate, evaluator
 from tests.pg_support import requires_postgres
 
 pytestmark = requires_postgres
@@ -67,7 +68,10 @@ async def populate(engine: AsyncEngine) -> tuple[str, str]:
     child = child_bundle()
     await registry.register(child, factories.v0_bundle().content_hash(), origin="evolution", generation=1)
     agent = await registry.ensure_agent("integrity-agent")
-    await registry.set_active("exp-1", agent, child.content_hash())  # writes audit.audit_log
+    await registry.initialize("exp-1", agent, factories.v0_bundle().content_hash(), "start")  # writes audit.audit_log
+    # one evaluated candidate fills the sealed evaluation tables and core.promotions
+    candidate = await archive_candidate(engine, GOOD)
+    await evaluator(engine, agent, experiment_id="exp-1").evaluate(candidate.candidate_id)
     artifacts = tracking_store()
     core = sample_trajectory(artifacts)
     await TrajectoryStore(engine).save(core, artifacts.records.values())

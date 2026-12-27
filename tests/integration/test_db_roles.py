@@ -73,7 +73,7 @@ def test_assumed_role_survives_rollbacks(pg_db: DbSettings) -> None:
 def test_learner_is_denied_on_every_sealed_table(pg_db: DbSettings) -> None:
     async def body(owner: AsyncEngine, learner: AsyncEngine, _eval: AsyncEngine) -> None:
         sealed = await tables(owner, "sealed")
-        assert len(sealed) == 4
+        assert len(sealed) == 8  # trajectories (4 tables) and the evaluation records (4 tables, M6)
         for table in sealed:
             await denied(learner, f"SELECT * FROM {table} LIMIT 1")
             await denied(learner, f"SELECT count(*) FROM {table}")

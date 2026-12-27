@@ -257,8 +257,14 @@ def test_the_database_refuses_shortcuts(pg_db: DbSettings, tmp_path: Path) -> No
         )
         await refused(invalid_but_pending, "never sent for approval")
 
-        # approval only moves pending -> approved+proposed or denied+rejected
         cid, tid = c.candidate_id, tools.candidate_id
+        # M6: no verdict without evidence. That trigger answers first, so it is switched off (in this test's own
+        # database) to show that the lifecycle guard below holds without it.
+        await expect_error(evaluator, f"UPDATE core.candidates SET status = 'promoted' WHERE id = '{cid}'", "EV002")
+        async with owner.begin() as conn:
+            await conn.execute(sa.text("ALTER TABLE core.candidates DISABLE TRIGGER core_candidates_evidence"))
+
+        # approval only moves pending -> approved+proposed or denied+rejected
         await expect_error(owner, f"UPDATE core.candidates SET approval_state = 'approved' WHERE id = '{cid}'", "EV001")
         await expect_error(
             owner,

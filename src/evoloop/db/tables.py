@@ -26,6 +26,7 @@ from evoloop.contracts.enums import (
     HypothesisStatus,
     MemoryStatus,
     MemoryType,
+    PromotionKind,
     ProvenanceRelation,
     ProvenanceSource,
     RiskLevel,
@@ -540,6 +541,37 @@ candidates = sa.Table(
     comment="the archive: every candidate, invalid and rejected ones too; lifecycle guarded by trigger (ADR-024)",
 )
 
+# ------------------------------------------------------------------ promotion gate (M6)
+
+PROMOTION_KINDS = tuple(PromotionKind)
+
+promotions = sa.Table(
+    "promotions",
+    metadata,
+    sa.Column("id", UUID(as_uuid=False), primary_key=True, comment="Promotion.promotion_id"),
+    sa.Column("kind", sa.Text, nullable=False),
+    sa.Column("experiment_id", sa.Text, nullable=False),
+    sa.Column("agent_id", UUID(as_uuid=False), sa.ForeignKey("core.agents.id"), nullable=False),
+    sa.Column("candidate_id", UUID(as_uuid=False), sa.ForeignKey("core.candidates.id"), nullable=True),
+    sa.Column("from_version_hash", sa.Text, sa.ForeignKey("core.agent_versions.content_hash"), nullable=True),
+    sa.Column("to_version_hash", sa.Text, sa.ForeignKey("core.agent_versions.content_hash"), nullable=False),
+    sa.Column("comparison_ids", ARRAY(UUID(as_uuid=False)), nullable=False),
+    sa.Column("rule_hash", sa.Text, nullable=True),
+    sa.Column("reason", sa.Text, nullable=False),
+    sa.Column("actor", sa.Text, nullable=False, server_default=sa.text("current_user")),
+    sa.Column(
+        "txid", sa.BigInteger, nullable=False, server_default=sa.text("txid_current()"), comment="pairs pointer moves"
+    ),
+    sa.Column("payload", JSONB, nullable=False, comment="Promotion"),
+    _created(),
+    sa.CheckConstraint(_in("kind", PROMOTION_KINDS), name="ck_promotions_kind"),
+    sa.CheckConstraint("length(btrim(reason)) > 0", name="ck_promotions_reason"),
+    sa.Index("ix_promotions_pointer", "experiment_id", "agent_id"),
+    sa.Index("ix_promotions_candidate", "candidate_id"),
+    schema="core",
+    comment="immutable; every promotion, rejection, rollback and initial pointer (ADR-025)",
+)
+
 IMMUTABLE_TABLES: tuple[str, ...] = (
     "core.model_configs",
     "core.agent_versions",
@@ -562,6 +594,11 @@ IMMUTABLE_TABLES: tuple[str, ...] = (
     "core.skill_trial_runs",
     "core.skill_snapshots",
     "core.skill_snapshot_items",
+    "sealed.promotion_rules",
+    "sealed.benchmark_runs",
+    "sealed.task_evaluations",
+    "sealed.evaluation_comparisons",
+    "core.promotions",
 )
 """Tables whose rows can never be updated or deleted (trigger ``core.reject_mutation``). Trajectories are guarded
 separately: updatable only while unfinalized, and only in their end-of-run columns. Experiences (status only) and

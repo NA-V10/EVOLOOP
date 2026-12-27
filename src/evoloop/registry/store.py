@@ -3,6 +3,11 @@
 Versions are content-addressed and immutable (DB trigger): registering the same bundle twice returns the same
 version. "Which version is current" is a separate pointer per (experiment, agent); moving it, rollback included,
 never touches a version row, and a trigger mirrors every pointer change into ``audit.audit_log``.
+
+Since M6 (ADR-025) a pointer moves only together with a :class:`Promotion` record written in the same transaction:
+``initialize`` sets the first pointer, the evaluation engine's promotion gate promotes, and :meth:`rollback` goes
+back to an ancestor. The database refuses any other move, and refuses the learner role outright, so these methods
+need an engine connected as the evaluation role or the human operator.
 """
 
 from __future__ import annotations
@@ -14,12 +19,14 @@ import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
+from evoloop.contracts.enums import PromotionKind
+from evoloop.contracts.evaluation import Promotion
 from evoloop.contracts.harness import HarnessBundle
 from evoloop.contracts.ids import new_id
 from evoloop.contracts.model import ModelConfig
 from evoloop.contracts.protocols import AgentRegistry
 from evoloop.db.engine import transaction
-from evoloop.db.tables import active_pointers, agent_lineage, agent_versions, agents, model_configs
+from evoloop.db.tables import active_pointers, agent_lineage, agent_versions, agents, model_configs, promotions
 
 Origin = Literal["seed", "evolution", "manual", "rollback", "overlay"]
 Relation = Literal["mutation", "manual", "rollback", "overlay"]
@@ -203,17 +210,30 @@ class PostgresRegistry:
             )
             return str((await conn.execute(sa.select(agents.c.id).where(agents.c.name == name))).scalar_one())
 
-    async def set_active(self, experiment_id: str, agent_id: str, version_hash: str) -> None:
+    async def agent_id(self, name: str) -> str | None:
+        async with self.engine.connect() as conn:
+            found = (await conn.execute(sa.select(agents.c.id).where(agents.c.name == name))).scalar_one_or_none()
+        return None if found is None else str(found)
+
+    async def initialize(
+        self, experiment_id: str, agent_id: str, version_hash: str, reason: str, *, promotion_id: str | None = None
+    ) -> Promotion:
+        """Set the first active version of (experiment, agent), with its ``initialize`` record."""
+        record = Promotion(
+            promotion_id=promotion_id or new_id(),
+            kind=PromotionKind.INITIALIZE,
+            experiment_id=experiment_id,
+            agent_id=agent_id,
+            to_version_hash=version_hash,
+            reason=reason,
+        )
         async with self.engine.begin() as conn:
             version_id = await self._version_id(conn, version_hash)
+            await record_promotion(conn, record)
             await conn.execute(
-                insert(active_pointers)
-                .values(experiment_id=experiment_id, agent_id=agent_id, version_id=version_id)
-                .on_conflict_do_update(
-                    index_elements=["experiment_id", "agent_id"],
-                    set_={"version_id": version_id, "updated_at": sa.func.now()},
-                )
+                insert(active_pointers).values(experiment_id=experiment_id, agent_id=agent_id, version_id=version_id)
             )
+        return record
 
     async def active(self, experiment_id: str, agent_id: str) -> str | None:
         stmt = (
@@ -224,16 +244,51 @@ class PostgresRegistry:
         async with self.engine.connect() as conn:
             return (await conn.execute(stmt)).scalar_one_or_none()
 
-    async def rollback(self, experiment_id: str, agent_id: str) -> str:
-        """Point (experiment, agent) back at the parent of its active version. Versions are never modified."""
+    async def rollback(
+        self,
+        experiment_id: str,
+        agent_id: str,
+        reason: str,
+        *,
+        to_version_hash: str | None = None,
+        promotion_id: str | None = None,
+    ) -> Promotion:
+        """Point (experiment, agent) back at an ancestor of its active version (default: the parent). Versions are
+        never modified; the move is recorded as a ``rollback`` promotion record."""
         current = await self.active(experiment_id, agent_id)
         if current is None:
             raise RegistryError(f"no active version for {experiment_id}/{agent_id}")
-        parent = await self.parent_of(current)
-        if parent is None:
-            raise RegistryError(f"active version {current} has no parent to roll back to")
-        await self.set_active(experiment_id, agent_id, parent)
-        return parent
+        target = to_version_hash
+        if target is None:
+            target = await self.parent_of(current)
+            if target is None:
+                raise RegistryError(f"active version {current} has no parent to roll back to")
+        elif target not in {e.parent_hash for e in await self.lineage(current, "ancestors")}:
+            raise RegistryError(f"{target} is not an ancestor of the active version {current}")
+        record = Promotion(
+            promotion_id=promotion_id or new_id(),
+            kind=PromotionKind.ROLLBACK,
+            experiment_id=experiment_id,
+            agent_id=agent_id,
+            from_version_hash=current,
+            to_version_hash=target,
+            reason=reason,
+        )
+        async with self.engine.begin() as conn:
+            await record_promotion(conn, record)
+            await move_pointer(conn, experiment_id, agent_id, current, target)
+        return record
+
+    async def promotions(self, experiment_id: str | None = None, agent_id: str | None = None) -> list[Promotion]:
+        """Promotion records, oldest first."""
+        stmt = sa.select(promotions.c.payload).order_by(promotions.c.created_at, promotions.c.id)
+        if experiment_id is not None:
+            stmt = stmt.where(promotions.c.experiment_id == experiment_id)
+        if agent_id is not None:
+            stmt = stmt.where(promotions.c.agent_id == agent_id)
+        async with self.engine.connect() as conn:
+            rows = (await conn.execute(stmt)).scalars().all()
+        return [Promotion.model_validate(r) for r in rows]
 
     # ------------------------------------------------------------ helpers
 
@@ -249,6 +304,42 @@ class PostgresRegistry:
     async def _run(self, stmt: sa.Executable, conn: AsyncConnection | None) -> None:
         async with transaction(self.engine, conn) as c:
             await c.execute(stmt)
+
+
+async def record_promotion(conn: AsyncConnection, record: Promotion) -> None:
+    """Insert a promotion record (the database checks it against candidates, comparisons and the pointer)."""
+    await conn.execute(
+        sa.insert(promotions).values(
+            id=record.promotion_id,
+            kind=record.kind.value,
+            experiment_id=record.experiment_id,
+            agent_id=record.agent_id,
+            candidate_id=record.candidate_id,
+            from_version_hash=record.from_version_hash,
+            to_version_hash=record.to_version_hash,
+            comparison_ids=list(record.comparison_ids),
+            rule_hash=record.rule_hash,
+            reason=record.reason,
+            payload=record.model_dump(mode="json"),
+        )
+    )
+
+
+async def move_pointer(conn: AsyncConnection, experiment_id: str, agent_id: str, from_hash: str, to_hash: str) -> None:
+    """Move the pointer from ``from_hash`` to ``to_hash``; refuses if it no longer points at ``from_hash``."""
+    from_id = await PostgresRegistry._version_id(conn, from_hash)
+    to_id = await PostgresRegistry._version_id(conn, to_hash)
+    moved = await conn.execute(
+        sa.update(active_pointers)
+        .where(
+            active_pointers.c.experiment_id == experiment_id,
+            active_pointers.c.agent_id == agent_id,
+            active_pointers.c.version_id == from_id,
+        )
+        .values(version_id=to_id, updated_at=sa.func.now())
+    )
+    if moved.rowcount != 1:
+        raise RegistryError(f"the active version of {experiment_id}/{agent_id} is no longer {from_hash}")
 
 
 def _conforms(registry: PostgresRegistry) -> AgentRegistry:

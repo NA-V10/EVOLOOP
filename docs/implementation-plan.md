@@ -383,3 +383,81 @@ cluster tracing masked by direct links, a redundant attribution branch). After t
 * M4 runs real B0–B2 pilot arms: ₹100 (about $0.90 total) limits how many runs fit (R1).
 * Lessons are only as good as the extractors' coverage. Model failures that no signal covers stay invisible unless
   the paid LLM classifier is enabled.
+
+## Milestone 4 report (2026-12-27)
+
+**Status: both exit criteria met; awaiting your review.** Branch `m4-baselines`, not committed yet.
+
+Verified with `python scripts/check.py`: ruff, ruff format, mypy `--strict` on 99 source files, import-linter
+(6 kept, 0 broken; new: the evaluation plane cannot import the learning plane or the experiment runner), schema drift,
+and pytest (**706 passed, 0 skipped**, including the Docker, Postgres and Qdrant-server tests).
+
+| Exit criterion | Status | Evidence |
+|---|---|---|
+| B0, B1 and B2 run on a pilot split under fairness checks | **met** | Real pilot, below. `tests/integration/test_baselines.py`: all three configs run end to end with fake models and sandboxes; unfair or mismatched configs are refused before any run or spend; the ledger stops a run that would exceed the budget; grading faults never count as failures. `tests/unit/experiments/test_baselines_unit.py`: the pilot configs resolve and are fair, the split is repository-disjoint, overlays change v0 only where the flags say. |
+| A skill goes proposed → trial → validated or rejected with recorded evidence | **met** | Real pilot: one skill proposed by gpt-6-luna, tried on 2 pairs, **rejected** (never invoked), trial and 4 trial runs stored. Fake-model test: a skill is **validated** (paired difference +1.0, 2 invocations, no regressions) and changes B2's checkpoint-1 result. `tests/integration/test_skill_store.py`: both verdicts, and every database shortcut refused. |
+
+**Real pilot run** (`evoloop experiment run`, results in `var/experiments/20261227T023447Z/results.json`).
+gpt-6-luna for the coder and the skill extractor; split `m4-pilot`: train = ledger + minicron (6 tasks), 2 reserved
+trial tasks, test = kvstore (4 tasks); one generation, test checkpoints 0 and 1; seed 1. Code at f1df485 plus the
+uncommitted M4 work (the results file records `dirty: true`).
+
+| Config | Runs | Test pass, checkpoint 0 | Test pass, checkpoint 1 | Train passed | Memory | Skills | Cost |
+|---|---|---|---|---|---|---|---|
+| B0 | 8 | 4/4 | 4/4 | (no training) | — | — | $0.0143 |
+| B1 | 14 | 4/4 | 4/4 | 4/6 | 6 episodic | — | $0.0248 |
+| B2 | 18 | 4/4 | 4/4 | 4/6 | 6 episodic, 2 semantic | 1 rejected | $0.0341 |
+
+Total: 40 runs, **$0.074**; $0.805 of the $0.90 budget remains. No environment errors and no ungraded runs. Checked
+in the database afterwards: the 24 test runs are only in `sealed.trajectories`; train and trial runs are in `core`,
+scoped to their experiment; all 24 test-phase retrieval logs hold a hash, and no plain log names a test task.
+
+**What the pilot shows, and what it does not.**
+* The pipeline works with a real model: runs, grading, analysis, episodic and semantic memory, skill extraction, a
+  pre-registered trial and the verdict, under the budget cap.
+* **No learning effect can be measured here.** B0 already passes every test task (ceiling), and one seed with four
+  test tasks has no statistical power anyway. That is the purpose of M6 (paired evaluation, statistics) and M8
+  (calibrated, harder benchmark), not a result.
+* The proposed skill (`verify_behavior_boundaries_callers`: search, read, search, git status, run tests, git diff;
+  read-only, as the contract requires) is general and sensible, but the agent **never invoked it**, so the rule
+  rejected it. Both trial tasks were solved with and without it. Skill uptake is a real open question: the skill only
+  appears in the system prompt, and it takes three required inputs. M5 candidates (instruction or tool-guidance
+  changes) are the place to test a stronger prompt for it, under the M6 promotion gate.
+* Both train failures (`ledger-allocate-remainder`, `minicron-day-or-weekday`) failed in B1 and B2 alike; they
+  formed the pattern (category `incorrect_modification`) the skill was built from.
+
+**Delivered.**
+* **Skills** (ADR-023): declarative, read-only skill steps with validated inputs; runtime execution through the
+  ordinary tool path (policy-checked per step); `SkillLibrary`, `TrialRule`, `TrialPair`, `SkillTrial`,
+  `decide_trial`; `SkillStore` (propose, trial, record, retire, snapshot) and `SkillExtractor` (LLM proposal; the
+  contract decides acceptability).
+* **Database**: migration `0003_m4` (6 skill tables, lifecycle guards, experiment scopes on memory, clusters and
+  skills, `overlay` origin and relation). The development database is migrated.
+* **Experiments**: learning overlays of v0, `BaselineRunner` (fairness preflight, train/learn/consolidate/trial,
+  sealed test checkpoints, results document), `PilotSplit`, `PilotGrader` and the sealed run store in the
+  evaluation plane, `MeteredProvider` (every real call checked against and recorded in the ledger), procedural
+  memory for validated skills, hashed test-phase retrieval logs.
+* **Configs**: `configs/experiments/pilot/b{0,1,2}.yaml`, `benchmarks/evobench-pilot/splits/m4-pilot.yaml`, the
+  gpt-6-luna skill-extractor model config.
+* **CLI**: `evoloop experiment run` (with `--dry-run`: checks everything and prints run count and worst-case cost).
+
+**Sensitivity check.** Removing any one of 23 defences made a test fail (ADR-023 lists them). The first pass missed
+four (dropping fault pairs, born-proposed, the version chain, skill-in-trial); each got a test, and all were then
+caught.
+
+**Not done / known limitations:**
+* One seed, one generation, a test split at ceiling: the pilot demonstrates mechanics, not effects.
+* Test-phase retrieval logs still record which items a test query returned (not the query): weak residual leakage
+  (ADR-023).
+* The analyzer ran without the LLM classifier (deterministic only); analyzer, improver and meta-worker workloads are
+  bound to fake configs that are never called in M4.
+* The pilot grader is still the M1 pilot grader; the full grader is M6.
+* No HTTP API or dashboard (M9).
+
+**Risks before M5:**
+* Budget: $0.805 left. M5 is mostly offline (patch validation, archive), but M6 needs paired evaluations, and M8
+  needs far more than this budget (R1).
+* The pilot benchmark is too easy for gpt-6-luna to show improvement; M8 calibration must add harder tasks, or
+  comparisons will stay at ceiling.
+* Skills that are never invoked cannot help; if uptake stays at zero, the skill channel of B2 is inert by
+  construction, and that would itself be a reportable null result.

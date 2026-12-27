@@ -172,13 +172,19 @@ class ExperienceStore:
                 sa.update(experiences).where(experiences.c.id == experience_id).values(status=status.value)
             )
 
-    async def cluster(self, embedder: Embedder, threshold: float = CLUSTER_THRESHOLD) -> ClusteringResult:
+    async def cluster(
+        self, embedder: Embedder, threshold: float = CLUSTER_THRESHOLD, scope: str | None = None
+    ) -> ClusteringResult:
+        """Cluster the pending experiences of ``scope`` (the experiment id: experiences of runs with that
+        ``experiment_id``) against that scope's clusters only."""
         async with self.engine.begin() as conn:
             pending = (
                 await conn.execute(
                     sa.select(experiences.c.id, experiences.c.payload)
                     .outerjoin(cluster_members, cluster_members.c.experience_id == experiences.c.id)
+                    .join(trajectories, trajectories.c.id == experiences.c.trajectory_id)
                     .where(
+                        trajectories.c.experiment_id.is_not_distinct_from(scope),
                         cluster_members.c.experience_id.is_(None),
                         experiences.c.kind != ExperienceKind.SUCCESS.value,
                         experiences.c.category.is_not(None),
@@ -192,7 +198,10 @@ class ExperienceStore:
                 return ClusteringResult(0, ())
             found = await conn.execute(
                 sa.select(experience_clusters.c.id, experience_clusters.c.category, experience_clusters.c.centroid)
-                .where(experience_clusters.c.embedder == embedder.embedder_id)
+                .where(
+                    experience_clusters.c.embedder == embedder.embedder_id,
+                    experience_clusters.c.scope.is_not_distinct_from(scope),
+                )
                 .order_by(experience_clusters.c.created_at, experience_clusters.c.id)
             )
             leaders: dict[str, list[tuple[str, list[float]]]] = {}
@@ -212,7 +221,7 @@ class ExperienceStore:
                     cluster_id, similarity = new_id(), 1.0
                     await conn.execute(
                         insert(experience_clusters).values(
-                            id=cluster_id, category=category, embedder=embedder.embedder_id, centroid=v
+                            id=cluster_id, category=category, embedder=embedder.embedder_id, centroid=v, scope=scope
                         )
                     )
                     leaders.setdefault(category, []).append((cluster_id, v))
@@ -223,7 +232,7 @@ class ExperienceStore:
             await conn.execute(insert(cluster_members).values(members))
         return ClusteringResult(len(members), tuple(created))
 
-    async def patterns(self, min_members: int = 3, min_tasks: int = 2) -> list[Pattern]:
+    async def patterns(self, min_members: int = 3, min_tasks: int = 2, scope: str | None = None) -> list[Pattern]:
         stmt = (
             sa.select(
                 cluster_members.c.cluster_id,
@@ -236,7 +245,10 @@ class ExperienceStore:
             .join(experience_clusters, experience_clusters.c.id == cluster_members.c.cluster_id)
             .join(experiences, experiences.c.id == cluster_members.c.experience_id)
             .join(trajectories, trajectories.c.id == experiences.c.trajectory_id)
-            .where(experiences.c.status != HypothesisStatus.REFUTED.value)
+            .where(
+                experiences.c.status != HypothesisStatus.REFUTED.value,
+                experience_clusters.c.scope.is_not_distinct_from(scope),
+            )
             .order_by(cluster_members.c.cluster_id, experiences.c.created_at, experiences.c.id)
         )
         async with self.engine.connect() as conn:

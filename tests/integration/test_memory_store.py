@@ -29,9 +29,10 @@ from evoloop.contracts.trajectory import Trajectory
 from evoloop.db.engine import make_engine
 from evoloop.db.settings import EVAL_ROLE, LEARNER_ROLE, DbSettings
 from evoloop.memory.consolidation import ConsolidationRefusedError, Consolidator
+from evoloop.memory.skills import SkillStore
 from evoloop.memory.store import MemoryStore, MemoryStoreError, SnapshotMemoryView
 from evoloop.trajectory.store import TrajectoryStore
-from tests.db_samples import memory_store, register_basics, sample_trajectory, tracking_store
+from tests.db_samples import memory_store, proposed_skill, register_basics, sample_trajectory, tracking_store
 from tests.integration.test_db_integrity import expect_error, sqlstate
 from tests.pg_support import requires_postgres
 
@@ -364,3 +365,43 @@ def test_only_the_eval_role_settles_hypotheses(pg_db: DbSettings) -> None:
             await evaluator.dispose()
 
     asyncio.run(roles())
+
+
+def test_experiments_never_share_memory_clusters_or_skills(pg_db: DbSettings) -> None:
+    """B1 and B2 run against one database: each experiment's learning must be invisible to the other."""
+
+    async def body(engine: AsyncEngine) -> None:
+        artifacts = tracking_store()
+        runs: dict[str, list[Trajectory]] = {"exp-a": [], "exp-b": []}
+        for scope in runs:
+            for task in ("repo00-t00", "repo00-t01", "repo01-t00"):
+                t = sample_trajectory(artifacts, task_id=task, experiment_id=scope)
+                await TrajectoryStore(engine).save(t, artifacts.records.values())
+                runs[scope].append(t)
+        experiences = ExperienceStore(engine)
+        store = memory_store(engine)
+        for t in runs["exp-a"] + runs["exp-b"]:
+            await experiences.record(await Analyzer().report(t, False))
+        assert (await experiences.cluster(store.embedder, scope="exp-a")).assigned == 6
+        assert (await experiences.cluster(store.embedder)).assigned == 0  # unscoped: no such runs
+        result_b = await experiences.cluster(store.embedder, scope="exp-b")
+        assert result_b.assigned == 6 and len(result_b.new_clusters) == 2  # b founds its own clusters
+        pa = await experiences.patterns(scope="exp-a")
+        pb = await experiences.patterns(scope="exp-b")
+        assert len(pa) == len(pb) == 2 and not {p.cluster_id for p in pa} & {p.cluster_id for p in pb}
+        assert all(set(p.trajectory_ids) <= {t.trajectory_id for t in runs["exp-a"]} for p in pa)
+
+        a = await Consolidator(store, scope="exp-a").semantic(pa)
+        b = await Consolidator(store, scope="exp-b").semantic(pb)
+        assert len(a.created) == len(b.created) == 2  # same statements, but not deduplicated across experiments
+        snap_a = await store.snapshot(scope="exp-a")
+        assert {i for i, _ in snap_a.item_versions} == set(a.created)
+        assert (await store.snapshot([])).item_count == 0
+
+        skills = SkillStore(engine)
+        await skills.propose(
+            proposed_skill([(ProvenanceSource.TRAJECTORY, runs["exp-a"][0].trajectory_id)]), "t", "exp-a"
+        )
+        assert (await skills.snapshot("exp-b")).skills == ()
+
+    run(pg_db, body)

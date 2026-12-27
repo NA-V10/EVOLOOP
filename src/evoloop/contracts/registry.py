@@ -46,6 +46,7 @@ SCHEMA_TARGETS: dict[str, Any] = {
     "RunResult": trajectory.RunResult,
     "Experience": experience.Experience,
     "Skill": skill.Skill,
+    "SkillTrial": skill.SkillTrial,
     "MemoryItem": memory.MemoryItem,
     "RetrievalQuery": memory.RetrievalQuery,
     "RetrievalResult": memory.RetrievalResult,

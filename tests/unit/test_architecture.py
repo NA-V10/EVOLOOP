@@ -23,7 +23,7 @@ def _lint_imports_exe() -> str:
 def test_import_linter_contracts_hold() -> None:
     result = subprocess.run([_lint_imports_exe()], cwd=ROOT, capture_output=True, text=True)
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "5 kept, 0 broken" in result.stdout
+    assert "6 kept, 0 broken" in result.stdout
 
 
 def test_reward_issuer_hooks_confined_to_evaluation() -> None:

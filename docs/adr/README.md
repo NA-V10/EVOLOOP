@@ -8,7 +8,8 @@ Status values: Proposed → Accepted / Rejected / Superseded.
 * ADR-018: **Accepted** (EvoBench pilot, 2026-12-26; listed in the M1 report for review).
 * ADR-019: **Accepted** (real-provider pilot, 2026-12-26; listed in the M1 report for review).
 * ADR-020, ADR-021: **Accepted** (M2 persistence, 2026-12-26; approved with the M2 merge).
-* ADR-022: **Proposed** (M3 analysis and memory, 2026-12-26; listed in the M3 report for review). Amends ADR-007.
+* ADR-022: **Accepted** (M3 analysis and memory, 2026-12-26; approved with the M3 merge). Amends ADR-007.
+* ADR-023: **Proposed** (M4 baselines and skills, 2026-12-26; listed in the M4 report for review).
 
 ---
 
@@ -339,3 +340,67 @@ required and experience-purpose checks, retrieval logging, the retired-item filt
 near-dedup exclusion, environment exclusion from clustering, the pattern's distinct-task threshold, tracing through
 clusters, exact dedup) each made a test fail. Retrieval costs one Postgres transaction (read plus log write) per
 query on top of the Qdrant search.
+
+## ADR-023 Baselines B0-B2: learning overlays, experiment scopes, untrusted declarative skills, pre-registered trials
+**Context.** M4 must compare B0 (frozen), B1 (reflection + memory) and B2 (+ consolidation and validated skills)
+fairly, and take a skill from proposal to a validated or rejected verdict on recorded evidence. Skills are generated
+by a model, so they are untrusted. Configurations run side by side in one database, and test tasks must not leak into
+what the learner can read.
+**Decision.**
+* **One v0, learning overlays.** Every baseline starts from the same v0 harness. `experiments/overlay.py` switches on
+  only what a learning flag needs: reflection adds one reflection on failing visible tests in a `reflect` phase;
+  memory adds episodic retrieval (k = 3) in a `retrieve` phase; consolidation adds semantic retrieval (k = 3) and,
+  once a skill snapshot exists, `invoke_skill` with that snapshot. Instructions, tool permissions, limits, models
+  and sandbox are identical, and the fairness rule checks this before anything runs. An overlay is a new
+  HarnessBundle, registered with origin `overlay` and an `overlay` lineage edge from v0 (new values in both check
+  constraints), so each trajectory names the exact harness it ran with. B0 is v0 unchanged.
+* **Experiment scopes.** `memory_items`, `experience_clusters` and `skills` carry a `scope` (the experiment id).
+  Experiences are scoped through `trajectories.experiment_id`. Clustering, patterns, dedup, consolidation, snapshots
+  and skill snapshots all filter on it, so configurations never learn from each other's runs (integration test).
+* **Skills are declarative and untrusted.** A skill is a list of at most 20 steps over the read-only tools only
+  (`list_dir`, `read_file`, `search`, `run_tests`, `run_command`, `git_status`, `git_diff`; no edits, no
+  `invoke_skill`, no `finish`), with per-tool argument names and `{input}` placeholders that must be declared (at
+  most 8 flat string inputs). The contract refuses anything else. At run time each step is rendered, validated and
+  executed through the ordinary tool path, so the command policy and budget apply to every step. `run_command`
+  templates are split shell-style, but no shell ever runs them. Execution stops at the first error or policy refusal.
+  The loop accepts only the library whose id the harness names. A library holds validated skills only, except a trial
+  library, which also holds the one skill under trial (`trial_of`).
+* **Lifecycle in the database.** Skills are inserted as `proposed`, with evidence (a deferred check). Rows are
+  immutable except `status`. Allowed transitions are `proposed → in_trial → validated | rejected` and
+  `validated → deprecated | rolled_back`, each audited. `validated`/`rejected` require a recorded trial with that
+  decision. A trial requires its skill to be `in_trial` and to match its version. Every trial run must be a finalized
+  `skill_trial` trajectory of the paired task. Snapshots and procedural memory accept validated skills only.
+* **Pre-registered trial rule.** `TrialRule` (default: at least 2 pairs and 1 invocation, a paired success
+  difference strictly above 0, no regressions) is fixed for an experiment, and its hash is stored with every trial. A
+  pair is one task run twice with the same seed and limits, with and without the skill. Pairs whose grading hit an
+  environment fault are dropped, never counted. A validated skill becomes procedural memory (provenance: the skill
+  and the with-skill runs) and joins the next skill snapshot.
+* **Trial tasks are reserved.** The pilot split reserves train-repository tasks for trials. They are never run as
+  train tasks, so a skill is never tried on the tasks whose failures it was built from.
+* **Leakage controls.** The train and test repositories are disjoint. Test runs are `test_eval` trajectories in the
+  sealed schema, written by the evaluation role. Test-phase retrievals are logged in `core.retrieval_logs` with the
+  sha256 of the query instead of its text (the learner can read that log, and the query is a test task's statement).
+  Train runs are graded by the pilot grader in the evaluation plane, and the learner gets only the boolean. A new
+  import contract keeps the evaluation plane independent of the learning plane and the runner.
+* **Cost control.** B0 learns nothing, so it runs no train tasks. Every real-provider call, the skill extractor's
+  included, goes through `MeteredProvider`. Before the call it needs ledger room for its worst case (prompt at 2
+  characters per token, plus `max_output_tokens`); after it, the actual cost is recorded. Each run also needs room for
+  `max_usd` before it starts.
+
+**Deviations from data-model.md and the plan.**
+* The skill tables are `skills` (one row per version, the contract in `payload`), `skill_evidence`, `skill_trials`
+  (the `SkillTrial` in `payload`), `skill_trial_runs`, `skill_snapshots` and `skill_snapshot_items`, with no
+  `skill_library` table. Procedural memory items still live in `memory_items` (ADR-022).
+* The M4 pilot split is two-way (train/test plus reserved trial tasks), not three-way: nothing is promoted before M6,
+  so there is no selection split. `assign_splits` stays the rule for EvoBench v1.
+* Retrieval logs still have no `trajectory_id`. A test-phase log cannot name its sealed trajectory without telling
+  the learner which test run it belongs to.
+
+**Consequences.** Removing any one of these defences made a test fail: query hashing at test time, sealed storage of
+test runs, trial-task disjointness, the fairness check, the per-run ledger check, dropping fault pairs, B0's skipped
+training, the database guards (born proposed, version chain, content immutability, allowed transitions,
+trial-required verdict, evidence required, validated-only provenance, snapshots and procedural memory,
+skill-in-trial, version match), and the contract and runtime checks (allowed step tools, validated-only libraries,
+the harness/library match). Residual risk: test-phase retrieval logs still record *which* memory items a test
+query returned (not the query), which is weak information about test tasks. The pilot's trial evidence is small (2
+pairs), so a validated skill is a hypothesis worth testing at scale in M8, not a finding.

@@ -111,6 +111,15 @@ source_modules = ["evoloop.analysis", "evoloop.memory"]
 forbidden_modules = ["evoloop.runtime", "evoloop.cli", "evoloop.cli_db", "evoloop.cli_memory"]
 
 [[tool.importlinter.contracts]]
+name = "Evaluation plane is independent of the learning plane and the experiment runner"
+type = "forbidden"
+source_modules = ["evoloop.evaluation"]
+forbidden_modules = [
+    "evoloop.analysis", "evoloop.memory", "evoloop.evolution", "evoloop.meta", "evoloop.experiments",
+    "evoloop.cli", "evoloop.cli_db", "evoloop.cli_memory", "evoloop.cli_experiment",
+]
+
+[[tool.importlinter.contracts]]
 name = "Trajectory collector and registry cannot read the sealed store"
 type = "forbidden"
 source_modules = ["evoloop.trajectory", "evoloop.registry"]

@@ -20,8 +20,8 @@ from evoloop.contracts.protocols import AgentRegistry
 from evoloop.db.engine import transaction
 from evoloop.db.tables import active_pointers, agent_lineage, agent_versions, agents, model_configs
 
-Origin = Literal["seed", "evolution", "manual", "rollback"]
-Relation = Literal["mutation", "manual", "rollback"]
+Origin = Literal["seed", "evolution", "manual", "rollback", "overlay"]
+Relation = Literal["mutation", "manual", "rollback", "overlay"]
 
 
 class RegistryError(LookupError):

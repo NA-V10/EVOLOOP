@@ -4,6 +4,10 @@
 ``ensure_room`` refuses it unless its worst-case cost still fits the budget; afterwards, ``record`` appends what it
 actually cost (from provider-reported token usage, priced with the model config's pricing).
 
+``MeteredProvider`` applies the ledger to every call of a provider (agent runs and learning-plane calls alike): each
+call needs room for its worst case (the whole prompt at the prompt price plus ``max_output_tokens``), and its actual
+cost is recorded after it returns.
+
 The ledger is an append-only JSONL file. Costs are estimates from token counts and published prices, so the
 provider's invoice is the final word. Keep the cap a little below the real budget.
 """
@@ -13,6 +17,12 @@ from __future__ import annotations
 import json
 from datetime import UTC, datetime
 from pathlib import Path
+
+from evoloop.contracts.model import ChatRequest, ChatResponse, ModelConfig
+from evoloop.contracts.protocols import ModelProvider
+
+CHARS_PER_TOKEN_FLOOR = 2
+"""Worst-case prompt size estimate: at least one token per two characters (real tokenizers average about four)."""
 
 
 class BudgetExhaustedError(RuntimeError):
@@ -61,3 +71,37 @@ class SpendLedger:
         }
         with self.path.open("a", encoding="utf-8", newline="\n") as fh:
             fh.write(json.dumps(entry, sort_keys=True) + "\n")
+
+
+def worst_case_usd(config: ModelConfig, request: ChatRequest) -> float:
+    chars = sum(len(m.content) for m in request.messages) + sum(
+        len(t.description) + len(json.dumps(t.parameters)) for t in request.tools
+    )
+    prompt_tokens = chars / CHARS_PER_TOKEN_FLOOR
+    return (
+        prompt_tokens * config.pricing.usd_per_mtok_prompt
+        + config.max_output_tokens * config.pricing.usd_per_mtok_completion
+    ) / 1e6
+
+
+class MeteredProvider:
+    """A provider whose every call is checked against, and recorded in, the spend ledger."""
+
+    def __init__(self, inner: ModelProvider, config: ModelConfig, ledger: SpendLedger, kind: str) -> None:
+        self.inner = inner
+        self.config = config
+        self.ledger = ledger
+        self.kind = kind
+
+    async def complete(self, request: ChatRequest) -> ChatResponse:
+        self.ledger.ensure_room(worst_case_usd(self.config, request))
+        response = await self.inner.complete(request)
+        self.ledger.record(
+            kind=self.kind,
+            ref=request.workload.value,
+            model_id=self.config.model_id,
+            cost_usd=response.cost_usd,
+            prompt_tokens=response.usage.prompt_tokens,
+            completion_tokens=response.usage.completion_tokens,
+        )
+        return response

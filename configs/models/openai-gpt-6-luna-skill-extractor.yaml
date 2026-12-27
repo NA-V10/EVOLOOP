@@ -1,0 +1,12 @@
+# Skill extractor for the M4 pilot: the same OpenAI gpt-6-luna model and pricing as the coder config.
+# Pricing is unverified (see openai-gpt-6-luna-coder.yaml). The API key comes from OPENAI_API_KEY in .env.
+schema_version: model/1
+workload: skill_extractor
+provider: openai_compatible
+model_id: gpt-6-luna
+base_url: https://api.openai.com/v1
+temperature: 0.0
+reasoning_effort: none
+max_output_tokens: 2048
+seed: 0
+pricing: {version: openai-2026-12-unverified, usd_per_mtok_prompt: 0.10, usd_per_mtok_completion: 0.50, usd_per_mtok_cached: 0.01}

@@ -19,6 +19,7 @@ or text that differs from the source of truth.
 
 from __future__ import annotations
 
+import hashlib
 import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
@@ -120,6 +121,15 @@ def labels(item: MemoryItem) -> tuple[str, ...]:
     return tuple(sorted(set(out)))
 
 
+def concealed(text: str) -> str:
+    return "sha256:" + hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def scope_label(scope: str | None) -> str:
+    """Index label of an item's experiment scope ("-" for unscoped items)."""
+    return label("scope", scope or "-")
+
+
 @dataclass(frozen=True)
 class AddResult:
     item_id: str
@@ -160,8 +170,9 @@ class MemoryStore:
 
     # ------------------------------------------------------------ writes
 
-    async def add(self, item: MemoryItem) -> AddResult:
-        """Store a new lineage (version 1), unless it duplicates an active item: then add its evidence there."""
+    async def add(self, item: MemoryItem, scope: str | None = None) -> AddResult:
+        """Store a new lineage (version 1), unless it duplicates an active item of the same ``scope``: then add its
+        evidence there. ``scope`` is the experiment id (None: unscoped); memory never crosses scopes."""
         if item.version != 1 or item.supersedes is not None:
             raise MemoryStoreError("add() stores version 1 of a new lineage; use supersede() for new versions")
         if item.status is not MemoryStatus.ACTIVE:
@@ -177,6 +188,7 @@ class MemoryStore:
                         memory_items.c.memory_type == memory_type.value,
                         memory_items.c.content_hash == key,
                         memory_items.c.status == MemoryStatus.ACTIVE.value,
+                        memory_items.c.scope.is_not_distinct_from(scope),
                     )
                     .order_by(memory_items.c.created_at, memory_items.c.id)
                     .limit(1)
@@ -184,15 +196,15 @@ class MemoryStore:
             ).scalar()
             similarity = 1.0 if dup is not None else None
             if dup is None and self.near_duplicate is not None and memory_type in NEAR_DEDUP_TYPES and any(vector):
-                for hit in await self.index.search(memory_type, vector, 3):
+                for hit in await self.index.search(memory_type, vector, 3, labels=[scope_label(scope)]):
                     if hit.score >= self.near_duplicate and await self._is_active(conn, hit.item_id):
                         dup, similarity = hit.item_id, hit.score
                         break
             if dup is not None:
                 await self._link(conn, str(dup), item.provenance, as_support=True)
                 return AddResult(str(dup), created=False, duplicate_of=str(dup), similarity=similarity)
-            await self._insert(conn, item, text, key)
-        await self.index.upsert([self._point(item, vector)])
+            await self._insert(conn, item, text, key, scope)
+        await self.index.upsert([self._point(item, vector, scope)])
         return AddResult(item.item_id, created=True)
 
     async def supersede(self, old_item_id: str, new: MemoryItem) -> MemoryItem:
@@ -209,11 +221,12 @@ class MemoryStore:
             raise MemoryStoreError("a new version keeps type and lineage, increments version and supersedes the old")
         text, key = render(new), content_key(new)
         vector = self.embedder.embed([text])[0]
+        scope = await self.scope_of(old_item_id)
         async with self.engine.begin() as conn:
-            await self._insert(conn, new, text, key)
+            await self._insert(conn, new, text, key, scope)
             await self._set_status(conn, old_item_id, MemoryStatus.SUPERSEDED, new.valid_from)
         memory_type = MemoryType(new.memory_type)
-        await self.index.upsert([self._point(new, vector)])
+        await self.index.upsert([self._point(new, vector, scope)])
         await self.index.set_status(memory_type, [old_item_id], MemoryStatus.SUPERSEDED)
         return new
 
@@ -228,14 +241,21 @@ class MemoryStore:
             await self._set_status(conn, item_id, status, at or self._clock())
         await self.index.set_status(MemoryType(item.memory_type), [item_id], status)
 
-    async def snapshot(self, memory_types: Sequence[MemoryType] | None = None) -> MemorySnapshot:
-        """Freeze the active item versions (of ``memory_types``, default all) for a run or an evaluation."""
-        types = [t.value for t in (memory_types or tuple(MemoryType))]
+    async def snapshot(
+        self, memory_types: Sequence[MemoryType] | None = None, scope: str | None = None
+    ) -> MemorySnapshot:
+        """Freeze the active item versions of ``scope`` (of ``memory_types``, default all) for a run or an evaluation.
+        An empty ``memory_types`` gives an empty snapshot (a run that may see no memory)."""
+        types = [t.value for t in (tuple(MemoryType) if memory_types is None else memory_types)]
         async with self.engine.begin() as conn:
             rows = (
                 await conn.execute(
                     sa.select(memory_items.c.id, memory_items.c.version)
-                    .where(memory_items.c.status == MemoryStatus.ACTIVE.value, memory_items.c.memory_type.in_(types))
+                    .where(
+                        memory_items.c.status == MemoryStatus.ACTIVE.value,
+                        memory_items.c.memory_type.in_(types),
+                        memory_items.c.scope.is_not_distinct_from(scope),
+                    )
                     .order_by(memory_items.c.id)
                 )
             ).all()
@@ -275,8 +295,12 @@ class MemoryStore:
         async with self.engine.connect() as conn:
             return await self._snapshot(conn, snapshot_id)
 
-    async def retrieve(self, query: RetrievalQuery) -> RetrievalResult:
-        """Rank items for ``query`` and log the retrieval. Snapshot queries see exactly the snapshot's items."""
+    async def retrieve(self, query: RetrievalQuery, *, conceal_query: bool = False) -> RetrievalResult:
+        """Rank items for ``query`` and log the retrieval. Snapshot queries see exactly the snapshot's items.
+
+        With ``conceal_query`` the log keeps only the sha256 of the query text (test-phase runs: the learner can read
+        the log, and the query text is a test task's statement).
+        """
         vector = self.embedder.embed([query.text])[0]
         filters = [label(k, v) for k, v in sorted(query.filters.items())]
         async with self.engine.begin() as conn:
@@ -322,7 +346,7 @@ class MemoryStore:
                 insert(retrieval_logs).values(
                     id=result.retrieval_id,
                     snapshot_id=query.snapshot_id,
-                    query_text=query.text,
+                    query_text=concealed(query.text) if conceal_query else query.text,
                     memory_types=[t.value for t in query.memory_types],
                     filters=dict(query.filters),
                     k=query.k,
@@ -389,7 +413,12 @@ class MemoryStore:
                 async with self.engine.connect() as conn:
                     rows = (
                         await conn.execute(
-                            sa.select(memory_items.c.payload, memory_items.c.status, memory_items.c.valid_to)
+                            sa.select(
+                                memory_items.c.payload,
+                                memory_items.c.status,
+                                memory_items.c.valid_to,
+                                memory_items.c.scope,
+                            )
                             .where(
                                 memory_items.c.memory_type == memory_type.value,
                                 sa.cast(memory_items.c.id, sa.Text) > after,
@@ -402,7 +431,9 @@ class MemoryStore:
                     break
                 items = [self._item(r) for r in rows]
                 vectors = self.embedder.embed([render(i) for i in items])
-                await self.index.upsert(self._point(i, v) for i, v in zip(items, vectors, strict=True))
+                await self.index.upsert(
+                    self._point(i, v, r.scope) for i, v, r in zip(items, vectors, rows, strict=True)
+                )
                 counts[memory_type.value] += len(items)
                 after = items[-1].item_id
         return counts
@@ -415,14 +446,21 @@ class MemoryStore:
         payload["valid_to"] = None if row.valid_to is None else row.valid_to.isoformat()
         return MEMORY_ITEM_ADAPTER.validate_python(payload)
 
-    def _point(self, item: MemoryItem, vector: Sequence[float]) -> IndexedPoint:
+    async def scope_of(self, item_id: str) -> str | None:
+        async with self.engine.connect() as conn:
+            row = (await conn.execute(sa.select(memory_items.c.scope).where(memory_items.c.id == item_id))).first()
+        if row is None:
+            raise MemoryStoreError(f"memory item {item_id} does not exist")
+        return None if row.scope is None else str(row.scope)
+
+    def _point(self, item: MemoryItem, vector: Sequence[float], scope: str | None) -> IndexedPoint:
         return IndexedPoint(
             item_id=item.item_id,
             memory_type=MemoryType(item.memory_type),
             lineage_id=item.lineage_id,
             version=item.version,
             status=item.status,
-            labels=labels(item),
+            labels=(*labels(item), scope_label(scope)),
             vector=vector,
         )
 
@@ -447,7 +485,7 @@ class MemoryStore:
         status = (await conn.execute(sa.select(memory_items.c.status).where(memory_items.c.id == item_id))).scalar()
         return status == MemoryStatus.ACTIVE.value
 
-    async def _insert(self, conn: AsyncConnection, item: MemoryItem, text: str, key: str) -> None:
+    async def _insert(self, conn: AsyncConnection, item: MemoryItem, text: str, key: str, scope: str | None) -> None:
         await conn.execute(
             insert(memory_items).values(
                 id=item.item_id,
@@ -463,6 +501,7 @@ class MemoryStore:
                 content_hash=key,
                 text=text,
                 payload=MEMORY_ITEM_ADAPTER.dump_python(item, mode="json"),
+                scope=scope,
             )
         )
         await self._link(conn, item.item_id, item.provenance, as_support=False)
@@ -492,15 +531,20 @@ class MemoryStore:
 
 
 class SnapshotMemoryView:
-    """The runtime's read-only view of memory: every retrieval is pinned to one frozen snapshot and logged."""
+    """The runtime's read-only view of memory: every retrieval is pinned to one frozen snapshot and logged.
 
-    def __init__(self, store: MemoryStore, snapshot_id: str) -> None:
+    ``conceal_query`` logs only a hash of each query (see :meth:`MemoryStore.retrieve`); use it for evaluation runs.
+    """
+
+    def __init__(self, store: MemoryStore, snapshot_id: str, *, conceal_query: bool = False) -> None:
         self._store = store
         self._snapshot_id = snapshot_id
+        self._conceal = conceal_query
 
     @property
     def snapshot_id(self) -> str | None:
         return self._snapshot_id
 
     async def retrieve(self, query: RetrievalQuery) -> RetrievalResult:
-        return await self._store.retrieve(query.model_copy(update={"snapshot_id": self._snapshot_id}))
+        pinned = query.model_copy(update={"snapshot_id": self._snapshot_id})
+        return await self._store.retrieve(pinned, conceal_query=self._conceal)

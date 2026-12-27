@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import difflib
 import re
+import shlex
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any, Final
@@ -17,6 +18,7 @@ from pydantic import JsonValue
 
 from evoloop.contracts.harness import HarnessBundle
 from evoloop.contracts.model import ToolSchema
+from evoloop.contracts.skill import PLACEHOLDER, SkillLibrary, skill_inputs
 from evoloop.contracts.task import TaskSpec
 from evoloop.contracts.tools import TOOL_NAMES, TestSummary, ToolName
 from evoloop.runtime.budget import BudgetGuard
@@ -186,11 +188,19 @@ class ToolOutcome:
 
 
 class ToolExecutor:
-    def __init__(self, sandbox: Sandbox, task: TaskSpec, harness: HarnessBundle, budget: BudgetGuard) -> None:
+    def __init__(
+        self,
+        sandbox: Sandbox,
+        task: TaskSpec,
+        harness: HarnessBundle,
+        budget: BudgetGuard,
+        skills: SkillLibrary | None = None,
+    ) -> None:
         self.sandbox = sandbox
         self.task = task
         self.harness = harness
         self.budget = budget
+        self.skills = skills
 
     async def execute(self, tool: ToolName, args: dict[str, Any]) -> ToolOutcome:
         try:
@@ -321,8 +331,61 @@ class ToolExecutor:
         )
 
     async def _t_invoke_skill(self, skill_id: str, inputs: dict[str, Any] | None = None) -> ToolOutcome:
-        # Skill execution arrives with procedural memory (M4); until then no harness can enable a snapshot.
-        raise ValueError(f"skill {skill_id!r} is not available: this harness has no validated skill library")
+        """Run a validated skill: each step is an ordinary tool call, validated and policy-checked like one."""
+        skill = None if self.skills is None else self.skills.get(skill_id)
+        if skill is None:
+            names = ", ".join(s.name for s in self.skills.skills) if self.skills else ""
+            raise ValueError(f"skill {skill_id!r} is not in the skill library (available: {names or 'none'})")
+        given = dict(inputs or {})
+        declared, required = skill_inputs(skill.input_schema)
+        if set(given) - declared or required - set(given):
+            raise ValueError(f"skill {skill.name} takes inputs {sorted(declared)} (required: {sorted(required)})")
+        if not all(isinstance(v, str) and len(v) <= 2_000 for v in given.values()):
+            raise ValueError("skill inputs must be strings of at most 2000 characters")
+        sections = [f"skill {skill.name} v{skill.version}: {len(skill.steps)} step(s)"]
+        last_tests: ToolOutcome | None = None
+        policy: PolicyDecision | None = None
+        is_error = truncated = mutating = False
+        duration = 0.0
+        for i, step in enumerate(skill.steps, 1):
+            args: dict[str, Any] = {
+                k: PLACEHOLDER.sub(lambda m: str(given.get(m[1], "")), v) for k, v in step.arguments_template.items()
+            }
+            try:
+                if step.tool == "run_command" and isinstance(args.get("command"), str):
+                    # an argument list, split shell-style but never run by a shell; the command policy still applies
+                    args["command"] = shlex.split(args["command"])
+                if step.tool not in self.harness.tools.enabled:
+                    raise ToolArgumentError(f"tool {step.tool!r} is not enabled in this harness")
+                tool, clean, _ = validate_arguments(step.tool, {**args, "rationale": step.description})
+            except (ToolArgumentError, ValueError) as exc:
+                sections.append(f"[step {i}] {step.tool}: invalid step: {exc}")
+                is_error = True
+                break
+            out = await self.execute(tool, clean)
+            duration += out.duration_ms
+            truncated = truncated or out.truncated
+            if out.test_summary is not None:
+                last_tests = out
+            if tool == "run_command" and out.policy is None:
+                mutating = True
+            sections.append(f"[step {i}] {tool}: {step.description}\n{out.text}")
+            if out.policy is not None and not out.policy.allowed:
+                policy = out.policy
+            if out.is_error:
+                is_error = True
+                sections.append(f"skill stopped at step {i}")
+                break
+        return ToolOutcome(
+            "\n\n".join(sections),
+            is_error=is_error,
+            test_command=None if last_tests is None else last_tests.test_command,
+            test_summary=None if last_tests is None else last_tests.test_summary,
+            policy=policy,
+            duration_ms=duration,
+            truncated=truncated,
+            extra={"skill_id": skill.skill_id, "skill_version": skill.version, "mutating": mutating},
+        )
 
     async def _t_finish(self, summary: str) -> ToolOutcome:
         return ToolOutcome("finish requested", finished=True, finish_summary=summary.strip()[:2_000])

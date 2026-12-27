@@ -7,6 +7,9 @@
   :meth:`ExperienceStore.patterns`) into a semantic knowledge item whose statement is the pattern's lesson.
   Provenance: the cluster (derived_from) and each member experience (supports), so :meth:`MemoryStore.trace` reaches
   every trajectory behind it. Consolidating the same pattern again only adds support (exact dedup).
+* :meth:`Consolidator.procedural` records a validated skill as a procedural item (what the skill does and when to
+  use it). Provenance: the skill (derived_from) and the with-skill trial runs (supports). Only validated skills are
+  accepted, here and by the database.
 
 Confidence of semantic knowledge grows with independent evidence and never reaches certainty:
 ``min(CAP, 1 - 1 / (1 + distinct tasks))``. It is still a hypothesis; only verified rewards (later milestones) can
@@ -21,11 +24,11 @@ from datetime import UTC, datetime
 
 from evoloop.analysis.analyzer import LEARNABLE
 from evoloop.analysis.store import Pattern
-from evoloop.contracts.enums import ExperienceKind, ProvenanceRelation, ProvenanceSource
+from evoloop.contracts.enums import ExperienceKind, ProvenanceRelation, ProvenanceSource, SkillValidationStatus
 from evoloop.contracts.experience import Experience
 from evoloop.contracts.ids import new_id
-from evoloop.contracts.memory import Applicability, EpisodicMemoryItem, SemanticKnowledgeItem
-from evoloop.contracts.skill import ProvenanceRef
+from evoloop.contracts.memory import Applicability, EpisodicMemoryItem, ProceduralMemoryItem, SemanticKnowledgeItem
+from evoloop.contracts.skill import ProvenanceRef, Skill, SkillTrial
 from evoloop.contracts.trajectory import Trajectory
 from evoloop.memory.store import AddResult, MemoryStore
 
@@ -67,10 +70,12 @@ class Consolidator:
         self,
         store: MemoryStore,
         *,
+        scope: str | None = None,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
         id_factory: Callable[[], str] = new_id,
     ) -> None:
         self.store = store
+        self.scope = scope
         self._clock = clock
         self._new_id = id_factory
 
@@ -100,7 +105,7 @@ class Consolidator:
             passed=graded,
             summary=episode_summary(trajectory, graded, experiences),
         )
-        return await self.store.add(item)
+        return await self.store.add(item, self.scope)
 
     async def semantic(self, patterns: Sequence[Pattern]) -> ConsolidationResult:
         created: list[str] = []
@@ -129,6 +134,33 @@ class Consolidator:
                 statement=p.lesson,
                 applicability=Applicability(categories=(p.category,)),
             )
-            result = await self.store.add(item)
+            result = await self.store.add(item, self.scope)
             (created if result.created else reinforced).append(result.item_id)
         return ConsolidationResult(tuple(created), tuple(reinforced), tuple(skipped))
+
+    async def procedural(self, skill: Skill, trial: SkillTrial) -> AddResult:
+        if skill.validation_status is not SkillValidationStatus.VALIDATED:
+            raise ConsolidationRefusedError("only validated skills become procedural memory")
+        if trial.skill_id != skill.skill_id or trial.decision is not SkillValidationStatus.VALIDATED:
+            raise ConsolidationRefusedError("the trial does not validate this skill")
+        provenance = [ProvenanceRef(source_type=ProvenanceSource.SKILL, source_id=skill.skill_id)]
+        provenance += [
+            ProvenanceRef(
+                source_type=ProvenanceSource.TRAJECTORY,
+                source_id=p.with_trajectory_id,
+                relation=ProvenanceRelation.SUPPORTS,
+            )
+            for p in trial.pairs
+        ]
+        item_id = self._new_id()
+        item = ProceduralMemoryItem(
+            item_id=item_id,
+            lineage_id=item_id,
+            version=1,
+            confidence=pattern_confidence(len({p.task_id for p in trial.pairs})),
+            provenance=tuple(provenance),
+            created_by=CREATED_BY,
+            valid_from=self._clock(),
+            skill=skill,
+        )
+        return await self.store.add(item, self.scope)

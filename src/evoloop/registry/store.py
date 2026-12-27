@@ -7,6 +7,7 @@ never touches a version row, and a trigger mirrors every pointer change into ``a
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Literal
 
 import sqlalchemy as sa
@@ -26,6 +27,19 @@ Relation = Literal["mutation", "manual", "rollback", "overlay"]
 
 class RegistryError(LookupError):
     pass
+
+
+@dataclass(frozen=True)
+class LineageEdge:
+    parent_hash: str
+    child_hash: str
+    relation: str
+    candidate_id: str | None
+    depth: int
+    """1 for direct edges of the version asked about, 2 for the next step, and so on."""
+
+
+MAX_LINEAGE_DEPTH = 1_000
 
 
 class PostgresRegistry:
@@ -144,6 +158,39 @@ class PostgresRegistry:
         if len(rows) > 1:
             raise RegistryError(f"agent version {version_hash} has {len(rows)} parents")
         return rows[0] if rows else None
+
+    async def lineage(self, version_hash: str, direction: Literal["ancestors", "descendants"]) -> list[LineageEdge]:
+        """Every lineage edge above (ancestors) or below (descendants) a version, nearest first."""
+        up = direction == "ancestors"
+        near = "child_version_id" if up else "parent_version_id"
+        stmt = sa.text(
+            f"""
+            WITH RECURSIVE walk(parent_id, child_id, relation, candidate_id, depth) AS (
+                SELECT parent_version_id, child_version_id, relation, candidate_id, 1
+                FROM core.agent_lineage WHERE {near} = :start
+                UNION
+                SELECT l.parent_version_id, l.child_version_id, l.relation, l.candidate_id, w.depth + 1
+                FROM core.agent_lineage l JOIN walk w ON l.{near} = w.{"parent_id" if up else "child_id"}
+                WHERE w.depth < :max_depth
+            )
+            SELECT p.content_hash AS parent_hash, c.content_hash AS child_hash, w.relation, w.candidate_id,
+                   min(w.depth) AS depth
+            FROM walk w
+            JOIN core.agent_versions p ON p.id = w.parent_id
+            JOIN core.agent_versions c ON c.id = w.child_id
+            GROUP BY 1, 2, 3, 4
+            ORDER BY depth, parent_hash, child_hash
+            """  # noqa: S608 - only fixed column names are interpolated
+        )
+        async with self.engine.connect() as conn:
+            start = await self._version_id(conn, version_hash)
+            rows = (await conn.execute(stmt, {"start": start, "max_depth": MAX_LINEAGE_DEPTH})).all()
+        return [
+            LineageEdge(
+                str(r.parent_hash), str(r.child_hash), str(r.relation), r.candidate_id and str(r.candidate_id), r.depth
+            )
+            for r in rows
+        ]
 
     # ------------------------------------------------------------ agents and active pointers
 

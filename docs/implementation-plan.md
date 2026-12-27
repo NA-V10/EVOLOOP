@@ -386,7 +386,7 @@ cluster tracing masked by direct links, a redundant attribution branch). After t
 
 ## Milestone 4 report (2026-12-27)
 
-**Status: both exit criteria met; awaiting your review.** Branch `m4-baselines`, not committed yet.
+**Status: approved and merged** (0b27eca, merged to `main` as 3372502).
 
 Verified with `python scripts/check.py`: ruff, ruff format, mypy `--strict` on 99 source files, import-linter
 (6 kept, 0 broken; new: the evaluation plane cannot import the learning plane or the experiment runner), schema drift,
@@ -461,3 +461,52 @@ caught.
   comparisons will stay at ceiling.
 * Skills that are never invoked cannot help; if uptake stays at zero, the skill channel of B2 is inert by
   construction, and that would itself be a reportable null result.
+
+## Milestone 5 report (2026-12-27)
+
+**Status: all three exit criteria met; awaiting your review.** Branch `m5-candidates`, not committed yet.
+
+Verified with `python scripts/check.py`: ruff, ruff format, mypy `--strict` on 105 source files, import-linter
+(6 kept, 0 broken), schema drift, and pytest (**720 passed, 0 skipped**, including the Docker, Postgres and
+Qdrant-server tests). The development database is migrated to `0004_m5`.
+
+| Exit criterion | Status | Evidence |
+|---|---|---|
+| Invalid or forbidden-path patches are rejected | **met** | `tests/integration/test_candidate_archive.py`: five bad patches (another arm's path, a limit outside the arm, a no-op, a contract violation, a missing path) are archived as `invalid` with the reason, no child and no commit; the forbidden one is still classified high. The database refuses a valid-looking row with a forbidden path, empty ops, a payload that disagrees with its columns, or a child without a store commit. |
+| High-risk patches go to approval | **met** | Same file: a `/tools/enabled` patch starts `awaiting_approval`/`pending`; the learner and the evaluation plane cannot decide (refused by grants, and by the trigger even with a widened grant); the evaluation plane cannot screen it while pending; the operator approves or denies with a note, and both decisions are audited with the actor and note. Understating risk (low or medium) is refused. |
+| Lineage is queryable | **met** | Same file and `tests/integration/test_evolution_cli.py`: ancestors at depth 1 and 2 and descendants, each edge naming its candidate; the harness-store history of a grandchild lists all three versions; `evoloop lineage` prints the same. |
+
+**Delivered.**
+* **Contracts**: `Candidate` gains `invalid_reason`, `git_commit` and a consistency validator (invalid ⇔ reason, no
+  child; high ⇔ approval needed; pending ⇔ awaiting approval); `PatchOp` values are capped at 16,000 characters.
+* **Evolution** (ADR-024): `CandidateGenerator` (improver workload, one `propose_patch` call per proposal, sees only
+  the arm's editable paths), `CandidateArchive` (classify, apply or mark invalid, commit, register, lineage edge, in
+  one transaction), `ApprovalQueue` (operator decisions with notes), `HarnessStore` (bare git repository, plumbing,
+  deterministic commits, one branch per candidate, tamper detection), parent selection (`best`, `tournament`,
+  `archive`).
+* **Registry**: `lineage(hash, ancestors | descendants)`.
+* **Database**: migration `0004_m5` (`core.candidates` with guard, audit and truncate triggers; the lineage edge must
+  match its candidate; learner insert-only, evaluation plane status-only).
+* **CLI**: `evoloop candidates propose | list | show | approve | deny` and `evoloop lineage`. Real providers go
+  through `MeteredProvider`; `approve`/`deny` require `--note` and the operator login.
+* **Config**: `configs/models/openai-gpt-6-luna-improver.yaml` (not called yet).
+
+**Sensitivity check.** Removing any one of 25 defences made a test fail (ADR-024 lists them). The first pass missed
+nine: the approval-note-at-insert, non-empty ops and invalid-never-approved checks, both role checks (masked by
+grants), the approval transition rule, the risk-floor mapping, the proposal-parent check and the hash ordering in
+parent selection. Each got a test, and all were then caught.
+
+**Not done / known limitations:**
+* No real-provider candidate generation has been run: every test uses scripted fake improver replies. A run costs a
+  few cents and needs your go-ahead.
+* Candidates are archived but not evaluated: screening, confirmation, promotion and `improvement_episodes` are M6.
+* Risk classification is per path, not semantic: a low-risk instruction edit can still say something harmful. The M6
+  promotion gate is the control for that.
+* Only one candidate branch per candidate; no garbage collection of the harness store (it only grows).
+
+**Risks before M6:**
+* Budget: $0.805 left. Paired screening and confirmation on a real model will use most of it even on the pilot
+  benchmark (R1).
+* The pilot test split is at ceiling for gpt-6-luna (M4), so M6 promotion decisions on it will mostly be "no
+  difference"; that tests the gate's mechanics, not its power.
+

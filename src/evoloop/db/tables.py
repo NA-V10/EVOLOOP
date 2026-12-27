@@ -18,7 +18,9 @@ from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 
 from evoloop.contracts.enums import (
     AnalyzerSource,
+    ApprovalState,
     Attribution,
+    CandidateStatus,
     ExperienceKind,
     FailureCategory,
     HypothesisStatus,
@@ -26,9 +28,11 @@ from evoloop.contracts.enums import (
     MemoryType,
     ProvenanceRelation,
     ProvenanceSource,
+    RiskLevel,
     RunOutcome,
     RunPurpose,
     SkillValidationStatus,
+    StrategyArm,
     Workload,
 )
 
@@ -104,7 +108,12 @@ agent_lineage = sa.Table(
     metadata,
     sa.Column("parent_version_id", UUID(as_uuid=False), sa.ForeignKey("core.agent_versions.id"), primary_key=True),
     sa.Column("child_version_id", UUID(as_uuid=False), sa.ForeignKey("core.agent_versions.id"), primary_key=True),
-    sa.Column("candidate_id", UUID(as_uuid=False), nullable=True),
+    sa.Column(
+        "candidate_id",
+        UUID(as_uuid=False),
+        sa.ForeignKey("core.candidates.id", name="fk_agent_lineage_candidate"),
+        nullable=True,
+    ),
     sa.Column("relation", sa.Text, nullable=False),
     _created(),
     sa.CheckConstraint("parent_version_id <> child_version_id", name="ck_agent_lineage_distinct"),
@@ -490,6 +499,45 @@ skill_snapshot_items = sa.Table(
     sa.Column("skill_id", UUID(as_uuid=False), sa.ForeignKey("core.skills.id"), primary_key=True),
     schema="core",
     comment="immutable; only validated skills",
+)
+
+# ------------------------------------------------------------------ candidates (core, M5)
+
+STRATEGY_ARMS = tuple(StrategyArm)
+RISK_LEVELS = tuple(RiskLevel)
+APPROVAL_STATES = tuple(ApprovalState)
+CANDIDATE_STATUSES = tuple(CandidateStatus)
+
+candidates = sa.Table(
+    "candidates",
+    metadata,
+    sa.Column("id", UUID(as_uuid=False), primary_key=True, comment="Candidate.candidate_id"),
+    sa.Column("scope", sa.Text, nullable=True, comment="experiment id"),
+    sa.Column("choice_id", sa.Text, nullable=True),
+    sa.Column("parent_version_hash", sa.Text, sa.ForeignKey("core.agent_versions.content_hash"), nullable=False),
+    sa.Column("child_version_hash", sa.Text, sa.ForeignKey("core.agent_versions.content_hash"), nullable=True),
+    sa.Column("strategy", sa.Text, nullable=False),
+    sa.Column("risk_level", sa.Text, nullable=False),
+    sa.Column("approval_state", sa.Text, nullable=False),
+    sa.Column("status", sa.Text, nullable=False),
+    sa.Column("invalid_reason", sa.Text, nullable=True),
+    sa.Column("git_commit", sa.Text, nullable=True, comment="commit of the child on its harness-store branch"),
+    sa.Column("approval_note", sa.Text, nullable=True, comment="set with the human approval decision"),
+    sa.Column("created_by", sa.Text, nullable=False),
+    sa.Column("payload", JSONB, nullable=False, comment="Candidate as recorded (status columns are authoritative)"),
+    _created(),
+    sa.CheckConstraint(_in("strategy", STRATEGY_ARMS), name="ck_candidates_strategy"),
+    sa.CheckConstraint(_in("risk_level", RISK_LEVELS), name="ck_candidates_risk"),
+    sa.CheckConstraint(_in("approval_state", APPROVAL_STATES), name="ck_candidates_approval"),
+    sa.CheckConstraint(_in("status", CANDIDATE_STATUSES), name="ck_candidates_status"),
+    sa.CheckConstraint(
+        "(status = 'invalid') = (child_version_hash IS NULL) AND (status = 'invalid') = (invalid_reason IS NOT NULL)",
+        name="ck_candidates_invalid",
+    ),
+    sa.Index("ix_candidates_parent", "parent_version_hash"),
+    sa.Index("ix_candidates_scope_status", "scope", "status"),
+    schema="core",
+    comment="the archive: every candidate, invalid and rejected ones too; lifecycle guarded by trigger (ADR-024)",
 )
 
 IMMUTABLE_TABLES: tuple[str, ...] = (

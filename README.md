@@ -4,8 +4,8 @@ Research platform for **REPO: Recursive Experience-to-Policy Optimization**. It 
 learns *which improvement strategies work* (using a contextual bandit over verified outcomes) outperforms agents that
 use fixed reflection, experience learning, or non-adaptive evolution.
 
-Status: **Milestone 4** (baselines B0-B2 and skill trials) awaiting review; Milestones 0 to 3 are complete. Only a
-40-run mechanics pilot has been run; no learning effect has been measured yet.
+Status: **Milestone 5** (candidate generation, archive, approval, lineage) awaiting review; Milestones 0 to 4 are
+complete. Only a 40-run mechanics pilot has been run; no learning effect has been measured yet.
 
 * Design documents: [docs/](docs/README.md)
 * Implementation plan and milestone status: [docs/implementation-plan.md](docs/implementation-plan.md)

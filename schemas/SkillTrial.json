@@ -1,0 +1,170 @@
+{
+  "$defs": {
+    "SkillValidationStatus": {
+      "enum": [
+        "proposed",
+        "in_trial",
+        "validated",
+        "rejected",
+        "deprecated",
+        "rolled_back"
+      ],
+      "title": "SkillValidationStatus",
+      "type": "string"
+    },
+    "TrialPair": {
+      "additionalProperties": false,
+      "description": "One task run twice with the same seed and limits: with the skill available, and without it.",
+      "properties": {
+        "invoked": {
+          "title": "Invoked",
+          "type": "boolean"
+        },
+        "task_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Task Id",
+          "type": "string"
+        },
+        "with_passed": {
+          "title": "With Passed",
+          "type": "boolean"
+        },
+        "with_trajectory_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "With Trajectory Id",
+          "type": "string"
+        },
+        "without_passed": {
+          "title": "Without Passed",
+          "type": "boolean"
+        },
+        "without_trajectory_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Without Trajectory Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "task_id",
+        "with_trajectory_id",
+        "without_trajectory_id",
+        "with_passed",
+        "without_passed",
+        "invoked"
+      ],
+      "title": "TrialPair",
+      "type": "object"
+    },
+    "TrialRule": {
+      "additionalProperties": false,
+      "description": "Pre-registered decision rule for a skill trial (frozen per experiment; its hash is recorded).",
+      "properties": {
+        "max_regressions": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Max Regressions",
+          "type": "integer"
+        },
+        "min_diff": {
+          "default": 0.0,
+          "maximum": 1.0,
+          "minimum": -1.0,
+          "title": "Min Diff",
+          "type": "number"
+        },
+        "min_invocations": {
+          "default": 1,
+          "minimum": 1,
+          "title": "Min Invocations",
+          "type": "integer"
+        },
+        "min_pairs": {
+          "default": 2,
+          "minimum": 1,
+          "title": "Min Pairs",
+          "type": "integer"
+        }
+      },
+      "title": "TrialRule",
+      "type": "object"
+    }
+  },
+  "$id": "https://evoloop.local/schemas/SkillTrial.json",
+  "additionalProperties": false,
+  "properties": {
+    "decision": {
+      "$ref": "#/$defs/SkillValidationStatus"
+    },
+    "invocations": {
+      "minimum": 0,
+      "title": "Invocations",
+      "type": "integer"
+    },
+    "paired_diff": {
+      "maximum": 1.0,
+      "minimum": -1.0,
+      "title": "Paired Diff",
+      "type": "number"
+    },
+    "pairs": {
+      "items": {
+        "$ref": "#/$defs/TrialPair"
+      },
+      "title": "Pairs",
+      "type": "array"
+    },
+    "reason": {
+      "maxLength": 2000,
+      "minLength": 1,
+      "title": "Reason",
+      "type": "string"
+    },
+    "regressions": {
+      "minimum": 0,
+      "title": "Regressions",
+      "type": "integer"
+    },
+    "rule": {
+      "$ref": "#/$defs/TrialRule"
+    },
+    "skill_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+      "title": "Skill Id",
+      "type": "string"
+    },
+    "skill_version": {
+      "minimum": 1,
+      "title": "Skill Version",
+      "type": "integer"
+    },
+    "trial_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+      "title": "Trial Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "trial_id",
+    "skill_id",
+    "skill_version",
+    "rule",
+    "pairs",
+    "paired_diff",
+    "regressions",
+    "invocations",
+    "decision",
+    "reason"
+  ],
+  "title": "SkillTrial",
+  "type": "object"
+}

@@ -1,0 +1,21 @@
+# B2: Experience learning: memory, consolidation and validated skills.
+# M4 pilot configuration (ADR-023): gpt-6-luna for the coder and the skill extractor on the m4-pilot split of
+# evobench-pilot. The analyzer is deterministic in M4 (no LLM classifier), and the improver and meta-worker are not
+# used before M6, so those workloads are bound to fake configs. Everything but name, baseline and learning is identical
+# across b0/b1/b2 (checked by the fairness rule before anything runs).
+schema_version: experiment/1
+name: m4-pilot-b2
+baseline: B2
+seed: 1
+benchmark: {name: evobench-pilot, version: "0.1.0", manifest_hash: "sha256:128e3b3f1505fce0152990c96f64beec4b810a52735224b6c4752fed0ed1ed21"}
+initial_agent_version: "sha256:fc4c99d03d3625c75714e854a47c22b66ef2e24e1d3e0767682c13eae7c963e5"
+models:
+  coder: "sha256:c4aa19e22acd9de41f3317eb2d29efa6673e42b9c5e2d3f782bfcaaa55e8026a"
+  analyzer: "sha256:e4be5d608ed9fdfde959d656a92b6e44f5ff065a360514bc83be96b476627da8"
+  skill_extractor: "sha256:a028664b577fb8506d7d4e2d23b736823acbef465ec752ea8dec02b66b0ad05d"
+  improver: "sha256:50639534eee78af168d664ab8231d34f74cf3e2059d9eb8419144fff1c0f6030"
+  meta_worker: "sha256:f545d875405033daa8838cbd4ee69a949ab0f9b3970797f8a8e47c16f839e5fc"
+limits: {max_steps: 40, max_tokens: 400000, wall_seconds: 900, max_usd: 0.10, command_timeout_seconds: 120}
+budget: {learning_usd: 0.50, train_exposures: 20}
+schedule: {generations: 1, train_batch: 6, candidates_per_choice: 2, test_checkpoints: [0, 1]}
+learning: {reflection: true, memory: true, consolidation: true, evolution: false}

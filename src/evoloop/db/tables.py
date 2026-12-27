@@ -28,6 +28,7 @@ from evoloop.contracts.enums import (
     ProvenanceSource,
     RunOutcome,
     RunPurpose,
+    SkillValidationStatus,
     Workload,
 )
 
@@ -36,8 +37,9 @@ metadata = sa.MetaData()
 SHA256 = r"^sha256:[0-9a-f]{64}$"
 CORE_PURPOSES = (RunPurpose.TRAIN, RunPurpose.SKILL_TRIAL, RunPurpose.PILOT)
 SEALED_PURPOSES = (RunPurpose.SELECTION_EVAL, RunPurpose.TEST_EVAL)
-VERSION_ORIGINS = ("seed", "evolution", "manual", "rollback")
-LINEAGE_RELATIONS = ("mutation", "manual", "rollback")
+VERSION_ORIGINS = ("seed", "evolution", "manual", "rollback", "overlay")
+"""``overlay``: a baseline's learning-mode view of v0 (ADR-023), never an evolved candidate."""
+LINEAGE_RELATIONS = ("mutation", "manual", "rollback", "overlay")
 
 
 def _in(column: str, values: tuple[str, ...]) -> str:
@@ -299,6 +301,7 @@ experience_clusters = sa.Table(
     sa.Column("embedder", sa.Text, nullable=False),
     sa.Column("centroid", ARRAY(sa.Float), nullable=False, comment="embedding of the founding experience"),
     _created(),
+    sa.Column("scope", sa.Text, nullable=True, comment="experiment id: clusters never mix experiments (M4)"),
     sa.CheckConstraint(_in("category", CATEGORIES), name="ck_experience_clusters_category"),
     schema="core",
     comment="immutable",
@@ -333,6 +336,7 @@ memory_items = sa.Table(
     sa.Column("text", sa.Text, nullable=False, comment="rendered text: embedded, and injected into agent context"),
     sa.Column("payload", JSONB, nullable=False, comment="MemoryItem"),
     _created(),
+    sa.Column("scope", sa.Text, nullable=True, comment="experiment id: memory never leaks across experiments (M4)"),
     sa.UniqueConstraint("lineage_id", "version", name="uq_memory_items_lineage_version"),
     sa.CheckConstraint(_in("memory_type", MEMORY_TYPES), name="ck_memory_items_type"),
     sa.CheckConstraint(_in("status", MEMORY_STATUSES), name="ck_memory_items_status"),
@@ -341,6 +345,7 @@ memory_items = sa.Table(
     sa.CheckConstraint("valid_to IS NULL OR valid_to > valid_from", name="ck_memory_items_validity"),
     sa.Index("ix_memory_items_type_status", "memory_type", "status"),
     sa.Index("ix_memory_items_content", "memory_type", "content_hash"),
+    sa.Index("ix_memory_items_scope", "scope", "memory_type", "status"),
     schema="core",
     comment="immutable except status and valid_to (active -> superseded/expired/deprecated, audited)",
 )
@@ -399,6 +404,94 @@ retrieval_logs = sa.Table(
     comment="immutable; every retrieval is logged (KU and retrieval quality)",
 )
 
+# ------------------------------------------------------------------ skills (core, M4)
+
+SKILL_STATUSES = tuple(SkillValidationStatus)
+TRIAL_ARMS = ("with", "without")
+
+skills = sa.Table(
+    "skills",
+    metadata,
+    sa.Column("id", UUID(as_uuid=False), primary_key=True, comment="one row per skill version (Skill.skill_id)"),
+    sa.Column("lineage_id", UUID(as_uuid=False), nullable=False),
+    sa.Column("version", sa.Integer, nullable=False),
+    sa.Column("name", sa.Text, nullable=False),
+    sa.Column("status", sa.Text, nullable=False, server_default="proposed"),
+    sa.Column("created_by", sa.Text, nullable=False),
+    sa.Column("payload", JSONB, nullable=False, comment="Skill (as proposed; the status column is authoritative)"),
+    _created(),
+    sa.Column("scope", sa.Text, nullable=True, comment="experiment id"),
+    sa.UniqueConstraint("lineage_id", "version", name="uq_skills_lineage_version"),
+    sa.CheckConstraint(_in("status", SKILL_STATUSES), name="ck_skills_status"),
+    sa.CheckConstraint("version >= 1", name="ck_skills_version"),
+    sa.Index("ix_skills_status", "status"),
+    schema="core",
+    comment="immutable except status; lifecycle transitions guarded by trigger (ADR-023)",
+)
+
+skill_evidence = sa.Table(
+    "skill_evidence",
+    metadata,
+    sa.Column("skill_id", UUID(as_uuid=False), sa.ForeignKey("core.skills.id"), primary_key=True),
+    sa.Column("source_type", sa.Text, primary_key=True),
+    sa.Column("source_id", sa.Text, primary_key=True),
+    sa.Column("relation", sa.Text, primary_key=True),
+    _created(),
+    sa.CheckConstraint(_in("source_type", PROVENANCE_SOURCES), name="ck_skill_evidence_source"),
+    sa.CheckConstraint(_in("relation", PROVENANCE_RELATIONS), name="ck_skill_evidence_relation"),
+    schema="core",
+    comment="immutable; every skill must have evidence (deferred check)",
+)
+
+skill_trials = sa.Table(
+    "skill_trials",
+    metadata,
+    sa.Column("id", UUID(as_uuid=False), primary_key=True),
+    sa.Column("skill_id", UUID(as_uuid=False), sa.ForeignKey("core.skills.id"), nullable=False),
+    sa.Column("decision", sa.Text, nullable=False),
+    sa.Column("paired_diff", sa.Float, nullable=False),
+    sa.Column("rule_hash", sa.Text, nullable=False, comment="content hash of the pre-registered TrialRule"),
+    sa.Column("payload", JSONB, nullable=False, comment="SkillTrial"),
+    _created(),
+    sa.CheckConstraint("decision IN ('validated', 'rejected')", name="ck_skill_trials_decision"),
+    sa.CheckConstraint("paired_diff >= -1 AND paired_diff <= 1", name="ck_skill_trials_diff"),
+    sa.Index("ix_skill_trials_skill", "skill_id"),
+    schema="core",
+    comment="immutable: the evidence a skill was validated or rejected on",
+)
+
+skill_trial_runs = sa.Table(
+    "skill_trial_runs",
+    metadata,
+    sa.Column("trial_id", UUID(as_uuid=False), sa.ForeignKey("core.skill_trials.id"), primary_key=True),
+    sa.Column("trajectory_id", UUID(as_uuid=False), sa.ForeignKey("core.trajectories.id"), primary_key=True),
+    sa.Column("arm", sa.Text, nullable=False),
+    sa.Column("task_id", sa.Text, nullable=False),
+    sa.CheckConstraint(_in("arm", TRIAL_ARMS), name="ck_skill_trial_runs_arm"),
+    schema="core",
+    comment="immutable; the paired skill-trial runs behind a trial",
+)
+
+skill_snapshots = sa.Table(
+    "skill_snapshots",
+    metadata,
+    sa.Column("id", UUID(as_uuid=False), primary_key=True),
+    sa.Column("items_hash", sa.Text, nullable=False),
+    sa.Column("item_count", sa.Integer, nullable=False),
+    _created(),
+    schema="core",
+    comment="immutable: exactly which validated skill versions a run could invoke",
+)
+
+skill_snapshot_items = sa.Table(
+    "skill_snapshot_items",
+    metadata,
+    sa.Column("snapshot_id", UUID(as_uuid=False), sa.ForeignKey("core.skill_snapshots.id"), primary_key=True),
+    sa.Column("skill_id", UUID(as_uuid=False), sa.ForeignKey("core.skills.id"), primary_key=True),
+    schema="core",
+    comment="immutable; only validated skills",
+)
+
 IMMUTABLE_TABLES: tuple[str, ...] = (
     "core.model_configs",
     "core.agent_versions",
@@ -416,7 +509,12 @@ IMMUTABLE_TABLES: tuple[str, ...] = (
     "core.memory_snapshots",
     "core.memory_snapshot_items",
     "core.retrieval_logs",
+    "core.skill_evidence",
+    "core.skill_trials",
+    "core.skill_trial_runs",
+    "core.skill_snapshots",
+    "core.skill_snapshot_items",
 )
 """Tables whose rows can never be updated or deleted (trigger ``core.reject_mutation``). Trajectories are guarded
 separately: updatable only while unfinalized, and only in their end-of-run columns. Experiences (status only) and
-memory items (status and valid_to only) are guarded by their own triggers."""
+memory items (status and valid_to only) and skills (status only) are guarded by their own triggers."""

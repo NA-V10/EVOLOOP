@@ -1,0 +1,9 @@
+# M4 pilot split of evobench-pilot 0.1.0 (ADR-023). Repository-disjoint: the learner trains on ledger and minicron
+# and is tested on kvstore, whose tasks it never sees during learning. Two train-repository tasks (one per repository,
+# fixed here before any run) are reserved for skill trials: never run as train tasks, so never part of the evidence
+# a skill is built from. No selection split: M4 promotes nothing.
+name: m4-pilot
+manifest_hash: "sha256:128e3b3f1505fce0152990c96f64beec4b810a52735224b6c4752fed0ed1ed21"
+train_repositories: [ledger, minicron]
+test_repositories: [kvstore]
+trial_tasks: [ledger-strict-typing, minicron-stepped-ranges]

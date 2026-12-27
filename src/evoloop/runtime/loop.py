@@ -34,6 +34,7 @@ from evoloop.contracts.events import (
     PlanCreated,
     PolicyViolation,
     RecoveryAttempted,
+    SkillInvoked,
     TaskCompleted,
     TaskReceived,
     TestExecuted,
@@ -48,6 +49,7 @@ from evoloop.contracts.ids import new_id
 from evoloop.contracts.memory import RetrievalQuery, RetrievedItem
 from evoloop.contracts.model import ChatMessage, ChatRequest, ChatResponse, ModelConfig, ToolSchema
 from evoloop.contracts.protocols import ArtifactStore, EventSink, MemoryView, ModelProvider
+from evoloop.contracts.skill import SkillLibrary
 from evoloop.contracts.task import ExecutionLimits, TaskSpec
 from evoloop.contracts.tools import ToolName
 from evoloop.contracts.trajectory import RunResult
@@ -114,6 +116,7 @@ class _State:
     last_tests_failed: bool = False
     pending_reflection: bool = False
     nudged: set[str] = field(default_factory=set)
+    skills: SkillLibrary | None = None
     orient_steps: int = 0
     act_steps: int = 0
 
@@ -123,7 +126,15 @@ def parse_plan(text: str, max_steps: int) -> tuple[str, ...]:
     return tuple(steps[:max_steps])
 
 
-def render_system(harness: HarnessBundle, retrieved: list[RetrievedItem]) -> str:
+def render_skills(library: SkillLibrary) -> str:
+    lines = ["Validated skills (call invoke_skill with skill_id and string inputs; each runs read-only steps):"]
+    for s in library.skills:
+        inputs = ", ".join(sorted(s.input_schema.get("properties", {}))) or "none"
+        lines.append(f"- {s.name}: {s.description} When: {s.trigger.description} Inputs: {inputs}.")
+    return "\n".join(lines)
+
+
+def render_system(harness: HarnessBundle, retrieved: list[RetrievedItem], skills: SkillLibrary | None = None) -> str:
     parts = [harness.instructions.system.strip()]
     if harness.instructions.lessons:
         parts.append("Lessons from previous tasks:\n" + "\n".join(f"- {x}" for x in harness.instructions.lessons))
@@ -135,6 +146,8 @@ def render_system(harness: HarnessBundle, retrieved: list[RetrievedItem]) -> str
         else:
             body = "\n".join(f"- ({i.memory_type.value}, {i.score:.2f}) {i.text}" for i in retrieved)
         parts.append("Relevant memory from earlier work (may be wrong; verify before relying on it):\n" + body)
+    if skills is not None and skills.skills:
+        parts.append(render_skills(skills))
     return "\n\n".join(parts)
 
 
@@ -183,8 +196,9 @@ class AgentLoop:
         limits: ExecutionLimits,
         sink: EventSink,
         seed: int,
+        skills: SkillLibrary | None = None,
     ) -> RunResult:
-        result, _ = await self.run_detailed(task, harness, memory, limits, sink, seed)
+        result, _ = await self.run_detailed(task, harness, memory, limits, sink, seed, skills)
         return result
 
     async def run_detailed(
@@ -195,8 +209,13 @@ class AgentLoop:
         limits: ExecutionLimits,
         sink: EventSink,
         seed: int,
+        skills: SkillLibrary | None = None,
     ) -> tuple[RunResult, RunInfo]:
+        wanted = harness.skills.snapshot_id
+        if (skills.snapshot_id if skills is not None else None) != wanted:
+            raise ValueError(f"the harness names skill snapshot {wanted!r}; the library given does not match")
         st = _State(self._new_id(), sink, BudgetGuard(limits, self._monotonic), seed, RunInfo(self._clock()))
+        st.skills = skills
         start = self._monotonic()
         await self._emit(
             st,
@@ -335,7 +354,7 @@ class AgentLoop:
     async def _loop(
         self, st: _State, task: TaskSpec, harness: HarnessBundle, memory: MemoryView, sandbox: Sandbox
     ) -> RunOutcome:
-        executor = ToolExecutor(sandbox, task, harness, st.budget)
+        executor = ToolExecutor(sandbox, task, harness, st.budget, st.skills)
         enabled: tuple[ToolName, ...] = tuple(
             t for t in harness.tools.enabled if t != "invoke_skill" or harness.skills.snapshot_id is not None
         )
@@ -345,7 +364,7 @@ class AgentLoop:
 
         retrieved = await self._retrieve(st, task, harness, memory) if "retrieve" in phases else []
         messages = [
-            ChatMessage(role="system", content=render_system(harness, retrieved)),
+            ChatMessage(role="system", content=render_system(harness, retrieved, st.skills)),
             ChatMessage(role="user", content=render_task(task)),
         ]
 
@@ -517,8 +536,16 @@ class AgentLoop:
                 lines_removed=removed,
             )
             st.modified = st.dirty_since_test = True
-        if tool == "run_command" and outcome.policy is None:
+        if (tool == "run_command" and outcome.policy is None) or outcome.extra.get("mutating"):
             st.dirty_since_test = True  # a command may have changed files; require a fresh test run
+        if tool == "invoke_skill" and "skill_id" in outcome.extra:
+            await self._emit(
+                st,
+                SkillInvoked,
+                skill_id=outcome.extra["skill_id"],
+                skill_version=outcome.extra["skill_version"],
+                summary="skill failed" if outcome.is_error else "skill completed",
+            )
         if outcome.test_command is not None and outcome.test_summary is not None:
             summary = outcome.test_summary
             await self._emit(st, TestExecuted, command=outcome.test_command)

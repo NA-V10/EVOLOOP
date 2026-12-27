@@ -48,19 +48,23 @@ def test_settings_never_expose_the_password() -> None:
 def test_frozen_migration_values_match_the_current_contracts() -> None:
     """Migrations copy enum values as literals. If a contract enum changes, this fails: write a new migration
     rather than editing an applied one."""
-    m1, m2 = migration("0001"), migration("0002")
+    m1, m2, m3 = migration("0001"), migration("0002"), migration("0003")
     assert tuple(Workload) == m1.WORKLOADS
     assert tuple(RunOutcome) == m1.OUTCOMES
     assert m1.CORE_PURPOSES == CORE_PURPOSES
-    assert m1.ORIGINS == VERSION_ORIGINS and m1.RELATIONS == LINEAGE_RELATIONS
+    assert m3.OLD_ORIGINS == m1.ORIGINS and m3.OLD_RELATIONS == m1.RELATIONS  # 0003 extends 0001's lists
+    assert m3.ORIGINS == VERSION_ORIGINS and m3.RELATIONS_LINEAGE == LINEAGE_RELATIONS
     assert m2.KINDS == tables.EXPERIENCE_KINDS and m2.ATTRIBUTIONS == tables.ATTRIBUTIONS
     assert m2.CATEGORIES == tables.CATEGORIES and m2.HYPOTHESIS == tables.HYPOTHESIS_STATUSES
     assert m2.ANALYZERS == tables.ANALYZERS and m2.MEMORY_TYPES == tables.MEMORY_TYPES
     assert m2.MEMORY_STATUSES == tables.MEMORY_STATUSES
     assert m2.SOURCES == tables.PROVENANCE_SOURCES and m2.RELATIONS == tables.PROVENANCE_RELATIONS
     assert m2.LEARNING_PURPOSES == tables.LEARNING_PURPOSES
-    assert m1.IMMUTABLE + m2.IMMUTABLE == IMMUTABLE_TABLES
-    assert m2.down_revision == m1.revision and migrate.head_revision() == m2.revision
+    assert m3.SKILL_STATUSES == tables.SKILL_STATUSES and m3.ARMS == tables.TRIAL_ARMS
+    assert m3.SOURCES == tables.PROVENANCE_SOURCES and m3.RELATIONS == tables.PROVENANCE_RELATIONS
+    assert m1.IMMUTABLE + m2.IMMUTABLE + m3.IMMUTABLE == IMMUTABLE_TABLES
+    assert m2.down_revision == m1.revision and m3.down_revision == m2.revision
+    assert migrate.head_revision() == m3.revision
 
 
 def test_purposes_are_split_between_core_and_sealed() -> None:
@@ -72,7 +76,7 @@ def test_purposes_are_split_between_core_and_sealed() -> None:
 
 def test_every_table_is_either_immutable_or_deliberately_mutable() -> None:
     mutable = {"core.agents", "core.active_pointers", "core.trajectories", "sealed.trajectories"}
-    mutable |= {"core.experiences", "core.memory_items"}  # status columns only, guarded by their own triggers
+    mutable |= {"core.experiences", "core.memory_items", "core.skills"}  # status only, guarded by own triggers
     tables = {t.fullname for t in metadata.tables.values()}
     assert tables == set(IMMUTABLE_TABLES) | mutable
 

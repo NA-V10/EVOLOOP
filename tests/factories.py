@@ -30,6 +30,7 @@ from evoloop.contracts.enums import (
     RunOutcome,
     RunPurpose,
     SelectorAlgorithm,
+    SkillValidationStatus,
     Split,
     StrategyArm,
     Workload,
@@ -90,7 +91,16 @@ from evoloop.contracts.model import (
     Usage,
 )
 from evoloop.contracts.patch import HarnessPatch, PatchOp
-from evoloop.contracts.skill import ProvenanceRef, Skill, SkillStep, SkillTrigger
+from evoloop.contracts.skill import (
+    ProvenanceRef,
+    Skill,
+    SkillLibrary,
+    SkillStep,
+    SkillTrial,
+    SkillTrigger,
+    TrialPair,
+    TrialRule,
+)
 from evoloop.contracts.task import ExecutionLimits, RepositoryRef, TaskSpec
 from evoloop.contracts.tools import TestSummary, ToolCall, ToolResult
 from evoloop.contracts.trajectory import RunResult, Trajectory
@@ -234,15 +244,41 @@ def skill() -> Skill:
         ),
         input_schema={"type": "object", "properties": {"test_path": {"type": "string"}}},
         steps=(
+            SkillStep(tool="run_tests", arguments_template={}, description="Run the visible tests first"),
             SkillStep(
-                tool="run_tests",
+                tool="read_file",
                 arguments_template={"path": "{test_path}"},
-                description="Run the failing test in isolation",
+                description="Read the failing test to see the exact assertion",
             ),
         ),
         expected_outcome="The failing assertion is visible before any edit is made.",
         evidence=(ProvenanceRef(source_type=ProvenanceSource.EXPERIENCE, source_id="exp-1"),),
         known_limitations=("Not useful when the failure is an import error",),
+    )
+
+
+def validated_skill() -> Skill:
+    return Skill.model_validate(skill().model_dump() | {"validation_status": SkillValidationStatus.VALIDATED})
+
+
+def skill_trial() -> SkillTrial:
+    pairs = (
+        TrialPair(task_id="t1", with_trajectory_id="a1", without_trajectory_id="b1", with_passed=True,
+                  without_passed=False, invoked=True),
+        TrialPair(task_id="t2", with_trajectory_id="a2", without_trajectory_id="b2", with_passed=True,
+                  without_passed=True, invoked=False),
+    )  # fmt: skip
+    return SkillTrial(
+        trial_id="trial-1",
+        skill_id="skill-1",
+        skill_version=1,
+        rule=TrialRule(),
+        pairs=pairs,
+        paired_diff=0.5,
+        regressions=0,
+        invocations=1,
+        decision=SkillValidationStatus.VALIDATED,
+        reason="paired difference +0.50 over 2 pairs, no regression",
     )
 
 
@@ -341,6 +377,11 @@ def top_level_examples() -> list[BaseModel]:
         ToolCall(call_id="c1", tool="read_file", arguments={"path": "a.py"}, rationale="Need the source."),
         ToolResult(call_id="c1", exit_code=0, output_preview="def f(): ...", output_ref=H2, duration_ms=3.0),
         v0_bundle(),
+        skill_trial(),
+        SkillLibrary(
+            snapshot_id="skills-1",
+            skills=(skill().model_copy(update={"validation_status": SkillValidationStatus.VALIDATED}),),
+        ),
         HarnessPatch(ops=(PatchOp(op="replace", path="/planning/max_plan_steps", value=10),)),
         trajectory(),
         RunResult(trajectory_id="traj-1", outcome=RunOutcome.FINISHED, usage=Usage(), cost_usd=0.0, wall_ms=1.0),

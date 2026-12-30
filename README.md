@@ -4,7 +4,7 @@ Research platform for **REPO: Recursive Experience-to-Policy Optimization**. It 
 learns *which improvement strategies work* (using a contextual bandit over verified outcomes) outperforms agents that
 use fixed reflection, experience learning, or non-adaptive evolution.
 
-Status: **Milestone 8, offline part** (experiment manager, exports, statistics, on scripted agents) awaiting review;
+Status: **Milestone 8, offline part** (experiment manager, exports, statistics, on scripted agents) complete;
 Milestones 0 to 7 are complete. No real experiment has been run, only a 40-run mechanics pilot: no learning effect has
 been measured yet.
 
@@ -90,7 +90,7 @@ src/evoloop/db/           Postgres tables, migrations, settings
 src/evoloop/analysis/     Deterministic extractors, attribution gate, LLM classifier, experience store, clustering
 src/evoloop/memory/       Memory store (versioned, provenance, snapshots, logged retrieval), Qdrant index, consolidation
 configs/                  Harness v0, model configs, example B0-B4 experiment configs
-benchmarks/evobench/      Public benchmark manifests (sealed material is never committed)
+benchmarks/evobench-*/    Public benchmark manifests (sealed material is never committed)
 schemas/                  Generated JSON Schemas (checked in CI)
 tests/                    unit / integration / safety
 ```

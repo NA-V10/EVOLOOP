@@ -13,7 +13,7 @@ Status values: Proposed → Accepted / Rejected / Superseded.
 * ADR-024: **Accepted** (M5 candidates and archive, 2026-12-27; approved with the M5 merge).
 * ADR-025: **Accepted** (M6 evaluation and promotion, 2026-12-27; approved with the M6 merge).
 * ADR-026: **Accepted** (M7 REPO meta-learner, 2026-12-30; approved with the M7 merge).
-* ADR-027: **Proposed** (M8 experiment manager and analysis, 2026-12-30).
+* ADR-027: **Accepted** (M8 experiment manager and analysis, 2026-12-30; approved with the merge).
 
 ---
 

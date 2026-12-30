@@ -124,6 +124,11 @@
       "default": null,
       "title": "Seed"
     },
+    "strict_tools": {
+      "default": false,
+      "title": "Strict Tools",
+      "type": "boolean"
+    },
     "temperature": {
       "anyOf": [
         {

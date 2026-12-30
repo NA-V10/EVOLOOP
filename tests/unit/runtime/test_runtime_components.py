@@ -114,6 +114,7 @@ def test_tool_schemas_require_rationale_and_respect_enabled() -> None:
     assert [s.name for s in schemas] == ["read_file", "finish"]
     for s in schemas:
         assert "rationale" in s.parameters["required"]
+        assert next(iter(s.parameters["properties"])) == "rationale"  # models write arguments in this order
         assert s.parameters["additionalProperties"] is False
     assert "Read before editing." in schemas[0].description
 

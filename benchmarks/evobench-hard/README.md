@@ -104,3 +104,22 @@ $0.085.
   attempt each. Taken together, 14 of 40 attempts (35%) were solved.
 * None of the tasks whose runs hit a limit before and finished now was solved. The lost steps were not what kept them from
   being solved.
+
+### Four tasks with strict tool schemas (2026-12-30)
+
+The `rationale` argument now comes first and the provider enforces the schemas (ADR-031,
+`configs/models/openai-gpt-6-luna-coder-strict.yaml`). One attempt at each of the four tasks that had the most refused edits,
+same agent and limits as the repeated check. It cost $0.018.
+
+| Task | Refused edits before | Refused edits now | Result now |
+|---|---|---|---|
+| `loomq-journal` | 14 of 28 | 0 of 14 | finished, not solved (13 of 15 hidden tests) |
+| `weft-inheritance` | 13 of 24 | 0 of 20 | step limit, not solved (14 of 19) |
+| `loomq-resources` | 10 of 22 | 0 of 11 | **solved** |
+| `mergekit-apply-tests` | 8 of 16 | 0 of 1 | finished, not solved (5 of 8) |
+| **All** | **45 of 90** | **0 of 46** | 1 of 4 solved (0 of 4 before) |
+
+* **The mistake is gone** in these runs. They were chosen because they had it most, so some drop was to be expected, but not
+  to zero.
+* **This does not measure the difficulty again.** Four hand-picked tasks with one attempt each say nothing reliable about
+  how many tasks are solved. The 35% above belongs to the old tool format.

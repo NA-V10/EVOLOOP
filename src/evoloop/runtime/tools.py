@@ -94,8 +94,9 @@ def tool_schemas(enabled: tuple[ToolName, ...], guidance: Mapping[ToolName, str]
                 description=description,
                 parameters={
                     "type": "object",
-                    "properties": {**props, "rationale": RATIONALE_SCHEMA},
-                    "required": [*required, "rationale"],
+                    # first, because models write arguments in this order and forgot it after long edits (ADR-031)
+                    "properties": {"rationale": RATIONALE_SCHEMA, **props},
+                    "required": ["rationale", *required],
                     "additionalProperties": False,
                 },
             )

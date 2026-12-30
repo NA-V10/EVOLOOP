@@ -17,6 +17,7 @@ Status values: Proposed → Accepted / Rejected / Superseded.
 * ADR-028: **Accepted** (benchmark identity, 2026-12-30; approved with the merge). Amends ADR-018.
 * ADR-029: **Proposed** (M9 API and dashboard, 2026-12-30).
 * ADR-030: **Accepted** (clearer rationale rule in the initial agent, 2026-12-30; decided by the user).
+* ADR-031: **Accepted** (rationale first, strict tool schemas, 2026-12-30; decided by the user).
 
 ---
 
@@ -693,3 +694,25 @@ in `v0-pilot.yaml`, because recorded runs and `configs/experiments/pilot/` refer
 
 **Measured afterwards** (2026-12-30, the same 20 tasks): the wording did not fix the mistake. 77 of 218 edits (35%) were
 still refused, against 94 of 234 (40%); 6 tasks were solved instead of 8, which one attempt per task cannot tell apart.
+
+## ADR-031 The rationale comes first, and the provider can enforce the tool schemas
+**Context.** ADR-030 did not stop the agent from leaving out the `rationale` in a third of its edits. The argument came last
+in every tool schema, after the long code arguments of the edit tools; the tools with short arguments never lacked it.
+
+**Decision.**
+* `rationale` is now the first argument in every tool schema. This is runtime code, so it holds for every arm alike.
+* `ModelConfig.strict_tools` (default off) asks the provider to enforce the schemas (`strict: true`). OpenAI's strict mode
+  wants every argument listed as required, so the provider adapter sends optional ones as nullable and drops their nulls
+  from the reply. Contracts, trajectories and the runtime's own validation do not change; a call without a rationale is
+  still refused.
+* A tool whose schema has no strict form is sent as before. That is only `invoke_skill`, whose inputs have free-form keys.
+* It is a setting because other OpenAI-compatible servers may reject it. `openai-gpt-6-luna-coder-strict.yaml` turns it on;
+  the old config stays as it is for the recorded pilots.
+
+**Consequences.** The field is left out of the canonical form while it is off, so existing model configs keep their hashes.
+The argument order is not part of a request's hash (canonical JSON sorts keys), but the order of `required` is, so recordings
+made before this change no longer match in strict replay; sequential replay reports the differences. Arms of one study
+must share the model config, as before.
+
+**Measured afterwards** (2026-12-30, one attempt at each of the four tasks with the most refused edits): 0 of 46 edits were
+refused, against 45 of 90 in the check before. Both changes were on, so this does not say which one did it.

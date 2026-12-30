@@ -12,6 +12,8 @@ dependencies = [
     "asyncpg>=0.30,<1",
     "alembic>=1.14,<2",
     "qdrant-client>=1.12,<2",
+    "fastapi>=0.115,<1",
+    "uvicorn>=0.32,<1",
 ]
 
 [project.scripts]
@@ -124,3 +126,19 @@ name = "Trajectory collector and registry cannot read the sealed store"
 type = "forbidden"
 source_modules = ["evoloop.trajectory", "evoloop.registry"]
 forbidden_modules = ["evoloop.evaluation.sealed", "evoloop.db.sealed_tables"]
+
+[[tool.importlinter.contracts]]
+name = "Only the command line imports the API: no research module can read results through it"
+type = "forbidden"
+source_modules = [
+    "evoloop.contracts", "evoloop.runtime", "evoloop.trajectory", "evoloop.analysis", "evoloop.memory",
+    "evoloop.evolution", "evoloop.meta", "evoloop.evaluation", "evoloop.registry", "evoloop.experiments",
+    "evoloop.metrics", "evoloop.benchmark", "evoloop.db",
+]
+forbidden_modules = ["evoloop.api", "evoloop.cli_api"]
+
+[[tool.importlinter.contracts]]
+name = "The API runs no agent code and reaches neither the grader nor the experiment runner"
+type = "forbidden"
+source_modules = ["evoloop.api"]
+forbidden_modules = ["evoloop.runtime", "evoloop.evaluation", "evoloop.experiments", "evoloop.cli"]

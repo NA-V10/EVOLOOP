@@ -4,8 +4,8 @@ Research platform for **REPO: Recursive Experience-to-Policy Optimization**. It 
 learns *which improvement strategies work* (using a contextual bandit over verified outcomes) outperforms agents that
 use fixed reflection, experience learning, or non-adaptive evolution.
 
-Status: **Milestone 8, offline part** (experiment manager, exports, statistics, on scripted agents) complete;
-Milestones 0 to 7 are complete. No real experiment has been run, only a 40-run mechanics pilot: no learning effect has
+Status: Milestones 0 to 7 are complete. Of Milestone 8, the offline part is done (experiment manager, exports, statistics,
+on scripted agents). The API and dashboard of Milestone 9 are built. No real experiment has been run, only a 40-run mechanics pilot: no learning effect has
 been measured yet.
 
 * Design documents: [docs/](docs/README.md)
@@ -74,6 +74,16 @@ uv run evoloop promotions --experiment <id>                      # promote / rej
 uv run evoloop rollback --experiment <id> --agent <name> --reason "..."   # operator login; to an ancestor only
 ```
 
+**Dashboard** (M9, ADR-029; needs Node 22 or later). Set `EVOLOOP_API_TOKEN` in `.env` first, then in two terminals:
+
+```bash
+uv run evoloop api serve                                         # REST API on 127.0.0.1:58000
+cd dashboard && npm ci && npm run build && npm start             # http://127.0.0.1:53000; sign in with the token
+```
+
+Checks: `uv run python scripts/check_dashboard.py` (types, lint, build, unit and browser tests). After an API change, run
+`uv run evoloop api schema` and `npm run types`.
+
 ## Layout
 
 ```
@@ -85,12 +95,14 @@ src/evoloop/experiments/  Fairness checker, experiment manager, journal, exports
 src/evoloop/benchmark/    Repository-disjoint split assigner
 src/evoloop/runtime/      Agent loop, tools, sandbox, providers
 src/evoloop/trajectory/   Trajectory sinks, Postgres store, replay comparison
+src/evoloop/api/          REST API for the dashboard (reads, live streams, approval decisions)
 src/evoloop/registry/     Versioned harness registry (Postgres)
 src/evoloop/db/           Postgres tables, migrations, settings
 src/evoloop/analysis/     Deterministic extractors, attribution gate, LLM classifier, experience store, clustering
 src/evoloop/memory/       Memory store (versioned, provenance, snapshots, logged retrieval), Qdrant index, consolidation
 configs/                  Harness v0, model configs, example B0-B4 experiment configs
 benchmarks/evobench-*/    Public benchmark manifests (sealed material is never committed)
+dashboard/                Next.js dashboard and its browser tests
 schemas/                  Generated JSON Schemas (checked in CI)
 tests/                    unit / integration / safety
 ```

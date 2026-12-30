@@ -645,7 +645,7 @@ pytest collects; none failed or skipped), and ruff, mypy --strict, import-linter
 
 | Exit criterion of M8 | Status |
 |---|---|
-| EvoBench v1 frozen and calibrated | **started**: a first batch of 20 harder tasks is written and validated (`benchmarks/evobench-hard/`), not calibrated; the target is about 400 |
+| EvoBench v1 frozen and calibrated | **started**: a first batch of 20 harder tasks is written and validated (`benchmarks/evobench-hard/`). One real run per task solved 8 of 20, inside the 30 to 60% target but only a rough estimate; the target is about 400 tasks |
 | Pre-registration committed before runs | the study plan and its checks exist; no plan has been written |
 | B0 to B4 and ablations run, all runs exported with manifests | works on scripted agents; no real run |
 | Every number regenerated from exports | works on scripted agents (`evoloop experiment report`) |
@@ -709,14 +709,52 @@ minutes per run, one at a time. Improver and extractor calls are small and left 
 (one in the retrieval log, five in the database); their tests were made specific.
 
 **Not done / known limitations:**
-* EvoBench v1 has a first batch of 20 tasks (`benchmarks/evobench-hard/`, with a selection split). No model has tried them, so
-  their difficulty is unknown. The pilot benchmark is at ceiling and has no selection split, so it can measure nothing.
+* EvoBench v1 has a first batch of 20 tasks (`benchmarks/evobench-hard/`, with a selection split). gpt-6-luna solved 8 of 20 in
+  one run each, for $0.0046 per run. A fifth of its steps were lost to tool calls without the required rationale; whether
+  the initial agent should prevent that is open (see the benchmark's README). The pilot benchmark is at ceiling and has no selection split, so it can measure nothing.
 * Fixed after the M8 offline part (ADR-028): a benchmark's identity now also covers the task statements and the sealed
   bundles. The pilot keeps its old hash and can only be used for pilots.
 * Ablation A3 cannot run, and off-policy estimates for H3 are not computed (ADR-027).
 * Arms run one after another unless started side by side, so a model that changes in between would favour one arm.
 * The example configs still have the old settings; nothing was changed before a decision.
 
-**Risks:** the budget ($0.805 left) covers only calibration of some tasks; a full test of REPO costs hundreds of dollars
+**Risks:** the budget ($0.714 left after the difficulty check) covers only calibration of some tasks; a full test of REPO costs hundreds of dollars
 and weeks of machine time; and with four primary contrasts the chance of finding a real gain is lower than above.
 
+## Milestone 9 report (2026-12-30)
+
+**Status: built and tested; the exit criterion is met only in part.** It asks that all views render real data from M8
+runs. Milestone 8 has not run a real study, so there are none. The views were checked on three databases instead: a
+finished study by scripted agents (every view filled), an empty one, and the development database with the M4 pilot
+(real runs, no study). The approval queue works end to end.
+
+Verified: 929 Python tests passed (all that pytest collects; none failed or skipped); ruff, mypy --strict, 8 import
+contracts and schema drift are clean. Dashboard: 12 unit tests and 44 browser tests passed; types, lint and build are
+clean (`scripts/check_dashboard.py`).
+
+**Delivered** (ADR-029).
+* **API** (`evoloop api serve`): benchmarks, runs with events and files, experiences, memory, skills, versions, lineage,
+  candidates, policies, experiments, study reports, metrics and two live streams. One write: an approval decision.
+* **Blinding**: test results stay withheld until every planned run of a study is complete.
+* **Dashboard** (`dashboard/`): evolution, lineage, experience, memory with a knowledge graph, learning lab, experiments,
+  execution debugger, approvals. Light and dark, usable at phone width, with commands instead of numbers when empty.
+* **Browser tests**: every page in three layouts (errors, overflow, WCAG A and AA rules that axe can check), sign-in,
+  refused writes, empty states, study numbers equal to the report's, and an approval and a denial after which the real
+  experiment manager continues.
+
+**Found and fixed on the way.** Seven open tabs would have blocked the dashboard (one live connection each; a browser
+allows six). Training runs were shown as ungraded, although the journal has their verdict. The run view claimed "no
+events" while it was still loading. One browser test covered 12 pages under a single time limit and ran out of time
+once; each page now has its own test.
+
+**Sensitivity check.** Each of 16 defences (10 in the API, 6 in the dashboard) was disabled in turn, and each makes a
+test fail.
+
+**Not done / known limitations:**
+* No view has shown a real study, because none exists.
+* After a decision someone has to run the experiment's command again; the dashboard starts nothing.
+* An abandoned study stays withheld in the dashboard for good.
+* There is one shared token and no user accounts; the audit log names the database login.
+* The dashboard checks are a separate command, not part of `scripts/check.py`.
+
+**Risks:** R14 (seeing results early) and R15 (the API can hold the owner login) are new in risks.md.

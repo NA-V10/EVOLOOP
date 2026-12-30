@@ -1,9 +1,9 @@
 # EvoBench hard tasks, first batch (0.1.0, draft)
 
 Twenty tasks over five small pure-Python repositories (about 340 to 800 lines each) that were written for this project. The
-pilot tasks were too easy for the task model to show any improvement; these are meant to be hard enough. **Whether they
-are is not known yet: no model has tried them.** That needs a calibration with real runs (target: the plain agent B0
-solves 30–60%, research-methodology.md section 4).
+pilot tasks were too easy for the task model to show any improvement; these are meant to be hard enough. A first check
+with one real run per task solved 8 of 20 (see "Difficulty check"), inside the target for the plain agent B0 of 30 to 60%
+(research-methodology.md section 4). One run per task is a rough estimate, not a calibration.
 
 This is a draft for EvoBench v1, not a frozen version. Tasks may still change or be dropped after calibration.
 
@@ -63,3 +63,26 @@ the two `testfix` tasks, where they fail by design), and the reference passes bo
 
 The tasks were drafted by Claude Opus 5.6. If the task model is from the same family, that is a known bias
 (research-methodology.md section 9).
+
+## Difficulty check (2026-12-30)
+
+One attempt per task with `gpt-6-luna` and the plain agent (`configs/harness/v0.yaml`, no learning), graded with the hidden
+tests. Limits per run: 40 steps, 400,000 tokens, 900 s, $0.05. All 20 runs cost $0.091 in total, at the unverified prices of
+the model config.
+
+| | Solved | Tasks solved |
+|---|---|---|
+| Train repositories (tabula, weft) | 5 of 8 | copy-area, cycle-errors, stale-totals, raw-and-trim, scopes |
+| Selection (trove) | 1 of 4 | install-plan |
+| Test (loomq, mergekit) | 2 of 8 | one-runner, three-way |
+| **All** | **8 of 20 (40%)**, 95% interval 22 to 61% | |
+
+* "Solved" is the study's definition: the hidden and regression tests pass and the agent finished by itself.
+  `loomq-resources` passed the tests but ran out of steps before finishing, so it counts as not solved.
+* **Seven runs hit a limit**, all on tasks that count as not solved: six the agent's own workflow limit of 37 steps, one
+  (`mergekit-apply-tests`) the token limit.
+* **94 of 495 steps (19%) were lost to one mistake**: the model called a tool without the required `rationale`, and the
+  refused call used up a step. In five of the runs that hit the step limit it cost 9 to 13 steps. So part of the measured
+  difficulty is the tool format, not the task. It should be decided before a real study whether the initial agent
+  states this rule more clearly; a learner that only fixes it would look better than it is.
+* The other five failures finished normally with passing visible tests and failing hidden tests, as the tasks intend.

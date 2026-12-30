@@ -15,6 +15,7 @@ Status values: Proposed → Accepted / Rejected / Superseded.
 * ADR-026: **Accepted** (M7 REPO meta-learner, 2026-12-30; approved with the M7 merge).
 * ADR-027: **Accepted** (M8 experiment manager and analysis, 2026-12-30; approved with the merge).
 * ADR-028: **Accepted** (benchmark identity, 2026-12-30; approved with the merge). Amends ADR-018.
+* ADR-029: **Proposed** (M9 API and dashboard, 2026-12-30).
 
 ---
 
@@ -640,3 +641,37 @@ solutions. Those could change after a study was registered without changing the 
 **Consequences.** Any edit to a task gives the benchmark a new identity, and splits for the old one are refused.
 `evobench-hard` 0.1.0 got a new hash; it is a draft and no run had used it. The identity does not cover the grader or
 its image; the study's environment manifest records those. `run-task`, which is for smoke tests, does not check it.
+
+## ADR-029 The API reads for one person on one machine, and withholds open test results
+**Context.** The dashboard needs every record the platform keeps, including graded results. That makes the API a new way
+to break three rules: hidden tests stay hidden, nobody reacts to test results while a study runs, and nothing on screen
+is invented.
+
+**Decision.**
+* **Access.** The API listens on the loopback interface only and needs `EVOLOOP_API_TOKEN` (32 characters or more) on
+  every route. It checks the Host header, allows no other origin, and answers are never cached.
+* **Reads cannot write.** It connects with the evaluation login, and every transaction is read-only in Postgres.
+* **One write.** `POST /api/evolution/candidates/{id}/decision` records an approval decision through the existing
+  `ApprovalQueue`, with the owner login and a required reason. It is final. Without the owner's password the route
+  answers 503. Approving lets a candidate be evaluated; the promotion gate still decides.
+* **Open studies are blinded.** Test runs, with their events, files and grades, and checkpoint results are withheld until
+  every planned run of the *study* is complete, not only the experiment at hand. Selection results are shown: the gate
+  uses them already, and an approver needs them.
+* **Hidden-test output is never served.** Grades show counts. A stored file is served only if an event or the final patch
+  of that run refers to it, and grading evidence is referred to by neither.
+* **No second statistics.** Comparisons come from the report file that `evoloop experiment report` writes to
+  `var/reports/`. The API computes only the simple metrics of `evoloop.metrics`, and gives a reason where one is missing.
+* **The import contracts enforce the direction**: the API imports neither runtime, evaluation nor experiments, and only
+  the CLI imports the API.
+* **The dashboard is a server of its own** (Next.js). The browser gets a random session id in an HttpOnly, SameSite=Strict
+  cookie; the token stays in the dashboard server's memory, because cookies are shared by all ports of a host. The server
+  forwards reads and that one write, which must come from its own pages. Pages carry a script policy with a nonce, since
+  they show text that models wrote.
+* **Types are generated** from the API's OpenAPI document (`dashboard/openapi.json`); a test and a gate catch drift.
+* **Charts are plain SVG** instead of a charting library: five simple forms, each with a table or a list beside it.
+
+**Consequences.** A dashboard restart signs everyone out. An abandoned study stays withheld in the dashboard forever; its
+data remain in the database and in exports of its completed runs. The blinding protects against looking by accident:
+whoever has the database password can still read everything. Live updates poll the database once a second, so a hidden
+browser tab closes its connection (a browser allows six per host). There are no user accounts; the audit log names the
+database login, not a person.

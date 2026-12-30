@@ -28,9 +28,11 @@
 | R8 | Sandbox escape or abuse by generated commands | L | H | Container hardening, allowlist, no network, safety test suite (M1) |
 | R9 | Leakage via shared DB, artifacts or logs | M | H | Schema and role separation, sealed artifact bucket, leakage tests in CI |
 | R10 | Docker on Windows: slow bind mounts, path issues | M | L | Volumes only, POSIX paths inside containers, CI on Linux |
-| R11 | Scope creep: 10 modules plus dashboard | H | M | Strict milestone gates. The dashboard comes after the core loop produces real data. |
+| R11 | Scope creep: 10 modules plus dashboard | H | M | Strict milestone gates. The dashboard (M9) was built before real study data exist, so it was tested on a scripted study and the M4 pilot. |
 | R12 | Python 3.14 wheel gaps | M | L | Pin 3.12/3.13 |
 | R13 | Evaluator bugs silently corrupt results | M | H | Grader unit tests, reference/base sanity checks at benchmark freeze, deterministic re-grading from artifacts |
+| R14 | **Seeing results early** changes decisions during a study, for example when to stop | M | H | The API withholds test results until every planned run is complete (ADR-029). It cannot stop someone who reads the database directly. |
+| R15 | The API process can hold the owner login (for approvals) | L | H | Loopback only, token on every route, one narrow write. Leave `EVOLOOP_PG_PASSWORD` unset for a server that only reads. |
 
 L = likelihood, I = impact.
 
@@ -42,5 +44,5 @@ L = likelihood, I = impact.
   numpy/scipy, structlog, opentelemetry-sdk, typer. Dev: pytest, pytest-asyncio, hypothesis, ruff, mypy,
   import-linter, bandit.
 * **Deferred or optional**: LangGraph (ADR-005), Redis (ADR-006), Langfuse (ADR-009), S3/MinIO.
-* **Frontend (M9)**: Next.js, TypeScript, Tailwind, a charting library (decided in M9), and a graph layout library for
-  the lineage view.
+* **Frontend (M9)**: Next.js, React, TypeScript, Tailwind, IBM Plex fonts (served locally). Charts and the lineage layout
+  are own code (ADR-029). Dev: vitest, Playwright with axe, eslint, openapi-typescript.

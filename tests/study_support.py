@@ -33,7 +33,9 @@ from evoloop.db.settings import EVAL_ROLE, LEARNER_ROLE, DbSettings
 from evoloop.evaluation.engine import task_evaluation
 from evoloop.evaluation.sealed.grading import GradeReport, ScanReport
 from evoloop.evolution.harness_store import HarnessStore
+from evoloop.experiments.analysis import analyse
 from evoloop.experiments.catalog import load_yaml_contract
+from evoloop.experiments.export import Bundle, export_experiment
 from evoloop.experiments.journal import ExperimentLog, Step
 from evoloop.experiments.manager import ExperimentManager
 from evoloop.experiments.setup import LearningSettings, PilotSplit, Services
@@ -335,3 +337,31 @@ async def with_study(pg_db: DbSettings, tmp: Path, body: Callable[[Study], Await
     finally:
         for e in engines:
             await e.dispose()
+
+
+async def run_fixed_arm(s: Study, arm: str, candidates: int = 1, name: str = "scripted") -> dict[str, Any]:
+    """One generation of the A2 ablation: B4's path with every choice made by a fixed selector."""
+    data = study_config("B4").model_dump(mode="json")
+    data["baseline"] = "ablation"
+    data["schedule"] |= {"generations": 1, "test_checkpoints": [0, 1], "candidates_per_choice": candidates}
+    data["learning"]["selector"] |= {"algorithm": "fixed_arm", "fixed_arm": arm, "arms": [arm]}
+    config = ExperimentConfig.model_validate(data)
+    plan = study_plan([study_config("B4")], s.split, name).model_dump(mode="json")
+    plan["runs"][0] |= {"arm": "A2", "config_hash": config.content_hash()}
+    return await s.manager().run(StudyPlan.model_validate(plan), [config], environment())
+
+
+async def write_report(db: DbSettings, tmp: Path, experiments: Sequence[str]) -> None:
+    """What the operator does after a study: export every run, then write the report."""
+    engine = make_engine(db, assume_role=EVAL_ROLE)
+    repositories = {t: "test-repo" for t in study_tasks() if t.startswith("test-")}
+    blobs = LocalArtifactStore(tmp / "artifacts")
+    try:
+        roots = [
+            await export_experiment(engine, blobs, e, tmp / "exports", Redactor(()), repositories) for e in experiments
+        ]
+    finally:
+        await engine.dispose()
+    out = tmp / "reports" / "scripted"
+    out.mkdir(parents=True)
+    (out / "report.json").write_text(json.dumps(analyse([Bundle(r) for r in roots])), encoding="utf-8")

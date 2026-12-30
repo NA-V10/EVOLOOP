@@ -36,6 +36,8 @@ from urllib.parse import urlsplit
 import yaml
 
 from evoloop.benchmark.identity import BenchmarkIdentityError, check_identity
+from evoloop.cli_api import add_parsers as add_api_parsers
+from evoloop.cli_api import api_command
 from evoloop.cli_db import DbCliError, add_db_role_arg, artifact_root, db_command, engine_for, trajectories_command
 from evoloop.cli_db import add_parsers as add_db_parsers
 from evoloop.cli_evolution import add_parsers as add_evolution_parsers
@@ -519,6 +521,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_evolution_parsers(sub)
     add_promotion_parsers(sub)
     add_policy_parsers(sub)
+    add_api_parsers(sub)
 
     cp = sub.add_parser("check-provider", help="one cheap request to verify the API key, model id and parameters")
     cp.add_argument("--model", required=True, help="ModelConfig YAML (provider='openai_compatible')")
@@ -569,6 +572,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             summary = asyncio.run(policy_command(args))
         elif args.command == "experiment":
             summary = asyncio.run(experiment_command(args))
+        elif args.command == "api":
+            summary = asyncio.run(api_command(args))
         elif args.command == "replay":
             summary = asyncio.run(replay(args))
         else:

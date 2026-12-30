@@ -35,6 +35,7 @@ from tests.study_support import (
     ScriptedImprover,
     Study,
     environment,
+    run_fixed_arm,
     study_config,
     study_plan,
     study_tasks,
@@ -177,18 +178,6 @@ def test_a_crash_in_the_middle_of_runs_and_evaluations_keeps_what_was_finished(
         assert runs and all(r.n == 1 for r in runs)
 
     asyncio.run(with_study(pg_db, tmp_path, body))
-
-
-async def run_fixed_arm(s: Study, arm: str, candidates: int = 1) -> dict[str, Any]:
-    """One generation of the A2 ablation: B4's path with every choice made by a fixed selector."""
-    data = study_config("B4").model_dump(mode="json")
-    data["baseline"] = "ablation"
-    data["schedule"] |= {"generations": 1, "test_checkpoints": [0, 1], "candidates_per_choice": candidates}
-    data["learning"]["selector"] |= {"algorithm": "fixed_arm", "fixed_arm": arm, "arms": [arm]}
-    config = ExperimentConfig.model_validate(data)
-    plan = study_plan([study_config("B4")], s.split).model_dump(mode="json")
-    plan["runs"][0] |= {"arm": "A2", "config_hash": config.content_hash()}
-    return await s.manager().run(StudyPlan.model_validate(plan), [config], environment())
 
 
 @pytest.mark.parametrize("approve", [False, True])

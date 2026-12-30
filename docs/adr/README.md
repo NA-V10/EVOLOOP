@@ -689,5 +689,7 @@ field. Nothing else changed: the runtime still refuses such calls, for every arm
 
 **Consequences.** The initial agent has a new content hash, and the example configs refer to it. The pilots' agent stays
 in `v0-pilot.yaml`, because recorded runs and `configs/experiments/pilot/` refer to its hash. The measured difficulty (8 of
-20) belongs to the old agent and must be measured again. Whether the new wording works is not yet measured: that needs
-a real model.
+20) belongs to the old agent.
+
+**Measured afterwards** (2026-12-30, the same 20 tasks): the wording did not fix the mistake. 77 of 218 edits (35%) were
+still refused, against 94 of 234 (40%); 6 tasks were solved instead of 8, which one attempt per task cannot tell apart.

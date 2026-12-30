@@ -85,5 +85,22 @@ the model config.
 * **94 of 495 steps (19%) were lost to one mistake**: the model called a tool without the required `rationale`, and the
   refused call used up a step. In five of the runs that hit the step limit it cost 9 to 13 steps. So part of the measured
   difficulty is the tool format, not the task. All 94 calls were edits. The initial agent now states the rule more clearly
-  (ADR-030), so these results are out of date and the check has to be repeated before a study.
+  (ADR-030); the check was repeated with it, see below.
 * The other five failures finished normally with passing visible tests and failing hidden tests, as the tasks intend.
+
+### Repeated with the clearer rationale rule (2026-12-30)
+
+The same tasks, model and limits, one attempt each, with the initial agent of ADR-030 (`configs/harness/v0.yaml`). It cost
+$0.085.
+
+| | Old agent | New agent |
+|---|---|---|
+| Solved | 8 of 20 (95% interval 22 to 61%) | 6 of 20 (15 to 52%) |
+| Edits refused for a missing rationale | 94 of 234 (40%) | 77 of 218 (35%) |
+| Runs that did not finish by themselves | 7 | 2 |
+
+* **The clearer rule did not fix the mistake.** The share of refused edits is within what chance gives.
+* **The difference in solved tasks shows nothing** about the two agents: three tasks were lost and one was gained, with one
+  attempt each. Taken together, 14 of 40 attempts (35%) were solved.
+* None of the tasks whose runs hit a limit before and finished now was solved. The lost steps were not what kept them from
+  being solved.

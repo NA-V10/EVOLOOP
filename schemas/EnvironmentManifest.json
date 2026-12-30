@@ -1,0 +1,80 @@
+{
+  "$id": "https://evoloop.local/schemas/EnvironmentManifest.json",
+  "additionalProperties": false,
+  "description": "What else a result depends on. Every experiment of a study must run in the same environment.",
+  "properties": {
+    "agent_image_id": {
+      "title": "Agent Image Id",
+      "type": "string"
+    },
+    "benchmark_lock_hash": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Benchmark Lock Hash",
+      "type": "string"
+    },
+    "code_commit": {
+      "title": "Code Commit",
+      "type": "string"
+    },
+    "code_dirty": {
+      "title": "Code Dirty",
+      "type": "boolean"
+    },
+    "embedder": {
+      "title": "Embedder",
+      "type": "string"
+    },
+    "grader_image_id": {
+      "title": "Grader Image Id",
+      "type": "string"
+    },
+    "lock_hash": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Lock Hash",
+      "type": "string"
+    },
+    "model_ids": {
+      "patternProperties": {
+        "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$": {
+          "type": "string"
+        }
+      },
+      "propertyNames": {
+        "maxLength": 128,
+        "minLength": 1
+      },
+      "title": "Model Ids",
+      "type": "object"
+    },
+    "platform": {
+      "title": "Platform",
+      "type": "string"
+    },
+    "pricing_versions": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Pricing Versions",
+      "type": "array"
+    },
+    "python": {
+      "title": "Python",
+      "type": "string"
+    }
+  },
+  "required": [
+    "code_commit",
+    "code_dirty",
+    "lock_hash",
+    "benchmark_lock_hash",
+    "agent_image_id",
+    "grader_image_id",
+    "model_ids",
+    "pricing_versions",
+    "embedder",
+    "python",
+    "platform"
+  ],
+  "title": "EnvironmentManifest",
+  "type": "object"
+}

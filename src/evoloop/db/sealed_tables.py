@@ -1,4 +1,5 @@
-"""Sealed-schema tables: ``selection_eval``/``test_eval`` trajectories and the evaluation records (M6, ADR-025).
+"""Sealed-schema tables: ``selection_eval``/``test_eval`` trajectories and the evaluation records (M6, ADR-025),
+and the experiment manager's records (M8, ADR-027).
 
 Kept in its own module so the learning plane and the trajectory collector cannot import it (import-linter). The
 database enforces the same separation: the learner role has no privileges on schema ``sealed`` at all.
@@ -112,4 +113,52 @@ evaluation_comparisons = sa.Table(
     sa.UniqueConstraint("candidate_id", "stage", name="uq_evaluation_comparisons_stage"),
     schema="sealed",
     comment="immutable",
+)
+
+# ------------------------------------------------------------------ experiment manager (M8)
+
+experiments = sa.Table(
+    "experiments",
+    metadata,
+    sa.Column("id", sa.Text, primary_key=True),
+    sa.Column("name", sa.Text, nullable=False),
+    sa.Column("arm", sa.Text, nullable=False),
+    sa.Column("seed", sa.BigInteger, nullable=False),
+    sa.Column("config_hash", sa.Text, nullable=False),
+    sa.Column("config", JSONB, nullable=False, comment="ExperimentConfig"),
+    sa.Column("plan_hash", sa.Text, nullable=False),
+    sa.Column("plan", JSONB, nullable=False, comment="StudyPlan: the pre-registration the run belongs to"),
+    sa.Column("environment", JSONB, nullable=False, comment="EnvironmentManifest at the start"),
+    _created(),
+    sa.Index("ix_experiments_plan", "plan_hash"),
+    schema="sealed",
+    comment="immutable; written before the first run (ADR-027)",
+)
+
+experiment_steps = sa.Table(
+    "experiment_steps",
+    metadata,
+    sa.Column("experiment_id", sa.Text, sa.ForeignKey("sealed.experiments.id"), primary_key=True),
+    sa.Column("key", sa.Text, primary_key=True),
+    sa.Column("seq", sa.Integer, nullable=False),
+    sa.Column("payload", JSONB, nullable=False, comment="what the step returned"),
+    _created(),
+    sa.UniqueConstraint("experiment_id", "seq", name="uq_experiment_steps_seq"),
+    schema="sealed",
+    comment="immutable journal: a finished step is never repeated when an experiment resumes",
+)
+
+experiment_results = sa.Table(
+    "experiment_results",
+    metadata,
+    sa.Column("id", UUID(as_uuid=False), primary_key=True, comment="CheckpointResult.result_id"),
+    sa.Column("experiment_id", sa.Text, sa.ForeignKey("sealed.experiments.id"), nullable=False),
+    sa.Column("generation", sa.Integer, nullable=False),
+    sa.Column("agent_version_hash", sa.Text, sa.ForeignKey("core.agent_versions.content_hash"), nullable=False),
+    sa.Column("reused_from", sa.Integer, nullable=True, comment="earlier generation whose runs these are"),
+    sa.Column("payload", JSONB, nullable=False, comment="CheckpointResult"),
+    _created(),
+    sa.UniqueConstraint("experiment_id", "generation", name="uq_experiment_results_generation"),
+    schema="sealed",
+    comment="immutable; the test split at each pre-registered checkpoint",
 )

@@ -29,7 +29,8 @@ class PatchRejectedError(ValueError):
 ALLOWED_PATHS: Final[Mapping[StrategyArm, tuple[str, ...]]] = {
     StrategyArm.EPISODIC_RETRIEVAL: ("/retrieval/episodic",),
     StrategyArm.SEMANTIC_CONSOLIDATION: ("/retrieval/semantic", "/instructions/lessons"),
-    StrategyArm.SKILL_EXTRACTION: ("/skills", "/retrieval/procedural", "/tools/guidance/invoke_skill"),
+    # not /skills: the snapshot changes only when a skill passes its trial (ADR-027)
+    StrategyArm.SKILL_EXTRACTION: ("/retrieval/procedural", "/tools/guidance/invoke_skill"),
     # System instructions are an approved evolution target (spec 9); they carry the agent's working rules,
     # so they belong to the planning-policy arm (MEDIUM risk, see RISK_RULES).
     StrategyArm.PLANNING_POLICY: ("/planning", "/instructions/system"),

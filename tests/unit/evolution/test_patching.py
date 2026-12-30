@@ -132,7 +132,7 @@ def test_every_arm_has_an_allowlist() -> None:
         ("/tools/enabled/-", RiskLevel.HIGH),
         ("/instructions/system", RiskLevel.MEDIUM),
         ("/workflow/phases/0/max_steps", RiskLevel.MEDIUM),
-        ("/skills/snapshot_id", RiskLevel.MEDIUM),
+        ("/skills/snapshot_id", RiskLevel.HIGH),  # not addressable: only a skill trial changes it
         ("/planning/max_plan_steps", RiskLevel.LOW),
         ("/tools/guidance/run_tests", RiskLevel.LOW),
         ("/retrieval/episodic/k", RiskLevel.LOW),

@@ -150,6 +150,9 @@ def test_the_seed_is_fixed_by_state_experiment_and_generation() -> None:
         selection_seed(update(state, context(), A, 0.1, "rw-1"), "exp", 0),
     }
     assert len(seeds) == 5 and selection_seed(state, "exp", 0) in seeds and max(seeds) < 2**53
+    # reward ids are random: a repeated experiment with the same rewards must make the same choices
+    again = [selection_seed(update(state, context(), A, 0.1, rid), "exp", 1) for rid in ("rw-1", "rw-2")]
+    assert again[0] == again[1]
 
 
 def test_policy_state_refuses_inconsistent_checkpoints() -> None:

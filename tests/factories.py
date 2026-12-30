@@ -103,6 +103,7 @@ from evoloop.contracts.skill import (
     TrialPair,
     TrialRule,
 )
+from evoloop.contracts.study import CheckpointResult, Contrast, EnvironmentManifest, PlannedRun, StudyPlan
 from evoloop.contracts.task import ExecutionLimits, RepositoryRef, TaskSpec
 from evoloop.contracts.tools import TestSummary, ToolCall, ToolResult
 from evoloop.contracts.trajectory import RunResult, Trajectory
@@ -504,6 +505,54 @@ def top_level_examples() -> list[BaseModel]:
             failure_id="exp-1", category=FailureCategory.PLANNING, cluster_id="cl-1", targeted_lesson_active=True
         ),
         SkillRetrievalObservation(trajectory_id="traj-1", skill_id="skill-1", invoked=True, run_passed=True),
+        StudyPlan(
+            name="study-1",
+            kind="pilot",
+            split_digest=H,
+            settings_digest=H,
+            runs=(
+                PlannedRun(name="b0-s1", arm="B0", seed=1, config_hash=H),
+                PlannedRun(name="b4-s1", arm="B4", seed=1, config_hash=H2),
+            ),
+            primary=(Contrast(contrast_id="B4-B0", treatment="B4", control="B0"),),
+        ),
+        EnvironmentManifest(
+            code_commit="0" * 40,
+            code_dirty=False,
+            lock_hash=H,
+            benchmark_lock_hash=H2,
+            agent_image_id="sha256:agent",
+            grader_image_id="sha256:grader",
+            model_ids={"coder": "gpt-6-luna"},
+            pricing_versions=("2026-09",),
+            embedder="hashing-v1",
+            python="3.13.1",
+            platform="linux",
+        ),
+        CheckpointResult(
+            result_id="res-1",
+            experiment_id="study-1.b0-s1",
+            generation=0,
+            agent_version_hash=H,
+            learning_usd=0.0,
+            test_usd=0.01,
+            evaluations=(
+                TaskEvaluation(
+                    evaluation_id="ev-2",
+                    benchmark_run_id="res-1",
+                    task_id="repo03-t00",
+                    repeat_idx=0,
+                    trajectory_id="traj-9",
+                    outcome=RunOutcome.FINISHED,
+                    attribution=Attribution.MODEL,
+                    passed=False,
+                    hidden_tests=TestSummary(failed=1),
+                    regression_tests=TestSummary(passed=1),
+                    static_analysis=StaticAnalysis(ruff_violations=0, mypy_errors=None),
+                    security=SecurityFindings(bandit_ran=True),
+                ),
+            ),
+        ),
     ]
 
 

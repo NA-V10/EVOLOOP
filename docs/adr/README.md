@@ -12,7 +12,8 @@ Status values: Proposed → Accepted / Rejected / Superseded.
 * ADR-023: **Accepted** (M4 baselines and skills, 2026-12-26; approved with the M4 merge).
 * ADR-024: **Accepted** (M5 candidates and archive, 2026-12-27; approved with the M5 merge).
 * ADR-025: **Accepted** (M6 evaluation and promotion, 2026-12-27; approved with the M6 merge).
-* ADR-026: **Proposed** (M7 REPO meta-learner, 2026-12-30; listed in the M7 report for review).
+* ADR-026: **Accepted** (M7 REPO meta-learner, 2026-12-30; approved with the M7 merge).
+* ADR-027: **Proposed** (M8 experiment manager and analysis, 2026-12-30).
 
 ---
 
@@ -572,3 +573,50 @@ uses `state_hash` as the state reference. `strategy_choices.rng_state` is `rng_s
 **Consequences.** The learner reports its own generation cost, which enters the reward only through the small cost
 term; checking it against the spend ledger is left to the experiment manager (M8). The database cannot recompute a
 bandit state, so a wrong but well-formed checkpoint is found by `verify`, not refused on insert.
+
+## ADR-027 Experiments: a frozen study plan, a journal that resumes, and a report from exports alone
+**Context.** M8 runs whole learning generations for B0 to B4 with real money, over hours or days. A crash must not
+lose or repeat paid work, the arms must differ in nothing but their learning, and nobody may choose what to report
+after seeing results.
+**Decision.**
+* **One path** (`experiments/manager.py`). `ExperimentManager` runs every configuration; learning flags switch steps
+  off. B3 and B4 execute the same steps and differ only in their `SelectorConfig`. It replaces M4's baseline runner.
+* **The study plan is the pre-registration** (`StudyPlan`). It freezes the configurations (by hash), the split, the
+  learning settings, the primary contrasts and the analysis. The command refuses a plan that is not committed, a dirty
+  working tree, and any configuration, split or setting the plan does not name. A rerun needs a new plan name.
+* **Journal** (`sealed.experiment_steps`). Each step runs once and its result is stored; a resumed experiment takes the
+  same path and finished steps answer from the journal. A step cut off in the middle runs again, so its effects are
+  safe to repeat. An interrupted evaluation keeps its graded runs. One process per experiment (an advisory lock).
+* **Environment.** Commit, lock file, sealed-bundle lock, image ids, models, prices and platform are recorded. If
+  they change within a study, the run is refused unless a reason is given, which the report lists as a deviation.
+* **Outages stop, they do not fill.** One failed call is a missing result. Three failures in a row, or a spent
+  budget, stop the experiment until it is run again.
+* **Learning cost comes from the spend ledger**, by tag (experiment, generation, phase), so interrupted and repeated
+  work counts. Test runs are measurement and do not. A generation starts only while the cost is below
+  `budget.learning_usd`, so a run can exceed it by at most one generation.
+* **An unchanged agent is not measured again.** A checkpoint whose harness, memory and skills equal an earlier one's
+  repeats that result and says so (`reused_from`). B0 is therefore measured once per seed.
+* **Skills move the pointer by themselves** (promotion kind `skills`). A validated trial is the evidence, so the
+  active version may change to the same harness with a new snapshot of this experiment's validated skills, and nothing
+  else; the database checks it. A candidate can no longer edit the snapshot (`/skills` left the allowed paths).
+* **Results are sealed.** Schedules, the journal and results are out of the learner's reach. The database accepts a
+  checkpoint result only if every evaluation cites a finalized test run of that experiment, agent and task.
+* **Exports and the report.** A completed experiment exports to a bundle with checksums. The report command reads
+  bundles only, verifies them, and takes the analysis from the plan inside them. It is a command, not a notebook, so
+  tests cover it. Hidden-test output is referenced by hash, and a bundle in which the redactor finds a secret is not
+  written.
+* **Significance needs two tests.** The planned permutation test over tasks treats the learning runs as given. If
+  runs differ by luck, it calls equal arms different too often: in simulation 10 to 15% of the time when runs vary by 3
+  points, and 21 to 35% at 6 points, instead of 5%. A primary contrast is therefore significant only if the paired t-test
+  over runs (one difference per seed) agrees, each with Holm's correction. One seed decides nothing. This changes the
+  analysis plan before any result exists, and only makes a claim harder.
+* **A choice's random seed no longer depends on reward ids** (correction to ADR-026). They are random, so a repeated
+  experiment chose differently after its first reward.
+
+**Deviations from data-model.md.** `experiments` and `experiment_results` are in `sealed`, not `core`. There is no
+status column: an experiment is complete when its journal has the step `completed`.
+
+**Consequences.** Arms run one after another unless started as separate processes (`--only`), so a hosted model that
+changes in between would favour one arm; the report lists the model ids the provider returned, and the arms of a seed
+should run side by side. Up to three selection pairs can be lost at the start of an outage. Ablation A3 needs improvement
+memory in the candidate generator, which does not exist, and off-policy estimates for H3 are not computed.

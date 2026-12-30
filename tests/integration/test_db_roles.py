@@ -73,12 +73,15 @@ def test_assumed_role_survives_rollbacks(pg_db: DbSettings) -> None:
 def test_learner_is_denied_on_every_sealed_table(pg_db: DbSettings) -> None:
     async def body(owner: AsyncEngine, learner: AsyncEngine, _eval: AsyncEngine) -> None:
         sealed = await tables(owner, "sealed")
-        assert len(sealed) == 8  # trajectories (4 tables) and the evaluation records (4 tables, M6)
+        assert len(sealed) == 11  # trajectories (4 tables), evaluation records (4, M6) and experiments (3, M8)
         for table in sealed:
             await denied(learner, f"SELECT * FROM {table} LIMIT 1")
             await denied(learner, f"SELECT count(*) FROM {table}")
             await denied(learner, f"INSERT INTO {table} DEFAULT VALUES")
             await denied(learner, f"DELETE FROM {table}")
+            async with owner.connect() as conn:  # not only closed by the schema: no privilege on the table either
+                held = "SELECT has_table_privilege(:r, :t, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE')"
+                assert (await conn.execute(text(held), {"r": LEARNER_ROLE, "t": table})).scalar_one() is False
         await denied(learner, "CREATE TABLE sealed.planted (x int)")
         # Not even through the store: the learner cannot read sealed trajectories.
         with pytest.raises(DBAPIError):

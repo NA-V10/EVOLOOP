@@ -4,8 +4,9 @@ Research platform for **REPO: Recursive Experience-to-Policy Optimization**. It 
 learns *which improvement strategies work* (using a contextual bandit over verified outcomes) outperforms agents that
 use fixed reflection, experience learning, or non-adaptive evolution.
 
-Status: **Milestone 7** (REPO meta-learner: contextual bandit, versioned policies, verified rewards) awaiting review;
-Milestones 0 to 6 are complete. Only a 40-run mechanics pilot has been run; no learning effect has been measured yet.
+Status: **Milestone 8, offline part** (experiment manager, exports, statistics, on scripted agents) awaiting review;
+Milestones 0 to 7 are complete. No real experiment has been run, only a 40-run mechanics pilot: no learning effect has
+been measured yet.
 
 * Design documents: [docs/](docs/README.md)
 * Implementation plan and milestone status: [docs/implementation-plan.md](docs/implementation-plan.md)
@@ -80,7 +81,7 @@ src/evoloop/contracts/    Pydantic data contracts + Protocols (leaf layer)
 src/evoloop/evolution/    HarnessPatch validation, strategy path allow-lists, risk table
 src/evoloop/evaluation/   VerifiedReward factory (only issuer of rewards); sealed/ store types
 src/evoloop/metrics/      Research metrics as pure functions
-src/evoloop/experiments/  Config catalog/resolution, fairness checker
+src/evoloop/experiments/  Fairness checker, experiment manager, journal, exports, study report
 src/evoloop/benchmark/    Repository-disjoint split assigner
 src/evoloop/runtime/      Agent loop, tools, sandbox, providers
 src/evoloop/trajectory/   Trajectory sinks, Postgres store, replay comparison
@@ -102,4 +103,16 @@ uv run evoloop policy history --experiment <id>                  # initial, upda
 uv run evoloop policy episodes --experiment <id>                 # choices, their candidates and verified rewards
 uv run evoloop policy verify --experiment <id>                   # replay the chain, compare every state hash
 uv run evoloop policy rollback --experiment <id> --to-version N --reason "..."   # operator login
+```
+
+**Experiments** (M8, ADR-027; a study is planned, committed, run, exported and then reported):
+
+```bash
+uv run evoloop experiment plan --name <study> --config b0.yaml --config b2.yaml --split <split> --out study.yaml
+git add study.yaml && git commit                                 # `run` refuses a plan that is not committed
+uv run evoloop experiment run --study study.yaml --config ... --split <split> --dry-run   # checks and worst-case cost
+uv run evoloop experiment run --study study.yaml --config ... --split <split>             # COSTS MONEY; again = resume
+uv run evoloop experiment export --experiment <study>.<config name>                       # a bundle with checksums
+uv run evoloop experiment report --bundle var/exports/<id> --bundle ... --out <dir>       # from the bundles alone
+uv run python scripts/simulate_study.py                          # design simulations: power, gate, exploration, cost
 ```

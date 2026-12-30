@@ -6,7 +6,7 @@
 * ``evoloop pointer``, ``evoloop promotions`` and ``evoloop rollback`` read and move active versions through the
   promotion gate's records (M6; see ``evoloop.cli_promotion``).
 * ``evoloop policy ...`` inspects and rolls back the REPO meta-policy (M7; see ``evoloop.cli_policy``).
-* ``evoloop experiment run`` runs baselines B0-B2 on a pilot split (M4; see ``evoloop.cli_experiment``).
+* ``evoloop experiment ...`` plans, runs, exports and reports studies of B0-B4 (M8; see ``evoloop.cli_experiment``).
 * ``evoloop bench-build`` builds a benchmark (public specs and base trees, sealed bundles and lock) from its sealed
   source; ``evoloop bench-validate`` checks every task in the sandbox (research-methodology section 4).
 
@@ -57,9 +57,9 @@ from evoloop.contracts.trajectory import RunResult, Trajectory
 from evoloop.evaluation.sealed.authoring import AuthoringError, build
 from evoloop.evaluation.sealed.grading import SealedBundle, SealedIntegrityError, grade_patch, load_lock
 from evoloop.evaluation.sealed.validation import validate_task
-from evoloop.experiments.baselines import ExperimentError
 from evoloop.experiments.catalog import load_yaml_contract
 from evoloop.experiments.fairness import FairnessViolationError
+from evoloop.experiments.setup import ExperimentError
 from evoloop.registry.store import PostgresRegistry, RegistryError
 from evoloop.runtime.loop import AgentLoop
 from evoloop.runtime.memory_view import EmptyMemoryView

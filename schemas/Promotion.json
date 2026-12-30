@@ -1,12 +1,13 @@
 {
   "$defs": {
     "PromotionKind": {
-      "description": "A promotion-gate record (ADR-025). Only ``promote``, ``rollback`` and ``initialize`` move an active pointer.",
+      "description": "A promotion-gate record (ADR-025). All but ``reject`` move an active pointer.",
       "enum": [
         "promote",
         "reject",
         "rollback",
-        "initialize"
+        "initialize",
+        "skills"
       ],
       "title": "PromotionKind",
       "type": "string"

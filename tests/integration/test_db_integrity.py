@@ -34,6 +34,7 @@ from tests.db_samples import (
 from tests.evaluation_support import GOOD, archive_candidate, evaluator
 from tests.pg_support import requires_postgres
 from tests.policy_support import populate_policy
+from tests.study_support import record_experiment
 
 pytestmark = requires_postgres
 
@@ -81,6 +82,7 @@ async def populate(engine: AsyncEngine) -> tuple[str, str]:
     await populate_skills(engine, core.trajectory_id)
     sealed = sample_trajectory(artifacts, purpose=RunPurpose.TEST_EVAL)
     await TrajectoryStore(engine, sealed_trajectories).save(sealed, artifacts.records.values())
+    await record_experiment(engine)
     return core.trajectory_id, sealed.trajectory_id
 
 

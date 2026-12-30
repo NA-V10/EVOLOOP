@@ -17,11 +17,13 @@ a well-formed patch that cannot be applied is recorded by the archive as an inva
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Final
 
 from pydantic import ValidationError
 
+from evoloop.analysis.store import Pattern
 from evoloop.contracts.enums import FailureCategory, StrategyArm, Workload
 from evoloop.contracts.harness import HarnessBundle
 from evoloop.contracts.model import ChatMessage, ChatRequest, ModelConfig, ToolSchema
@@ -79,6 +81,21 @@ class Evidence:
     task_count: int
     lesson: str | None = None
     knowledge: tuple[str, ...] = ()
+
+
+def evidence_from(patterns: Sequence[Pattern], category: FailureCategory | None = None) -> Evidence | None:
+    """The most widespread recurring pattern, of ``category`` if it has any; None if nothing recurs yet."""
+    pool = [p for p in patterns if p.category is category] or list(patterns)
+    if not pool:
+        return None
+    top = max(pool, key=lambda p: (len(p.task_ids), len(p.experience_ids), p.cluster_id))
+    return Evidence(
+        category=top.category,
+        experience_ids=top.experience_ids,
+        task_count=len(top.task_ids),
+        lesson=top.lesson,
+        knowledge=tuple(p.lesson for p in patterns if p.lesson and p is not top),
+    )
 
 
 @dataclass(frozen=True)

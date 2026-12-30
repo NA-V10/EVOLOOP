@@ -63,7 +63,13 @@ from evoloop.contracts.skill import SkillLibrary
 from evoloop.contracts.task import ExecutionLimits, TaskSpec
 from evoloop.contracts.tools import TestSummary
 from evoloop.contracts.trajectory import Trajectory
-from evoloop.db.sealed_tables import benchmark_runs, evaluation_comparisons, promotion_rules, task_evaluations
+from evoloop.db.sealed_tables import (
+    benchmark_runs,
+    evaluation_comparisons,
+    promotion_rules,
+    sealed_trajectories,
+    task_evaluations,
+)
 from evoloop.db.tables import candidates
 from evoloop.evaluation.gate import decide, rule_hash
 from evoloop.evaluation.sealed.grading import GradeReport
@@ -135,6 +141,8 @@ class _Stage:
     seeds: tuple[int, ...]
     run_ids: dict[str, str] = field(default_factory=dict)
     cost_usd: float = 0.0
+    done: dict[tuple[str, int, str], TaskEvaluation] = field(default_factory=dict)
+    """Runs already graded before an interruption, by (task, repeat, role)."""
 
 
 def _seed_of(*parts: str) -> int:
@@ -249,16 +257,20 @@ class PairedEvaluator:
         return 2 * n_tasks * repeats * (self.limits.max_usd + RUN_OVERSHOOT_USD)
 
     async def evaluate(self, candidate_id: str) -> EvaluationOutcome:
+        """Screen, then confirm. An interrupted evaluation continues where it stopped: graded runs and finished
+        stages are kept, never repeated."""
         self.s.grader.check(self.selection)  # integrity before anything is written or spent
         await self._freeze_rule()
-        parent, child = await self._preconditions(candidate_id)
-        self._ensure_room(EvalStage.SCREEN)
-        await self._move(candidate_id, "proposed", "screening")
+        parent, child, status = await self._preconditions(candidate_id)
+        if status == "proposed":
+            self._ensure_room(EvalStage.SCREEN)
+            await self._move(candidate_id, "proposed", "screening")
         screen = await self._stage(candidate_id, parent, child, self._plan(EvalStage.SCREEN))
         if screen.decision is Decision.REJECT:
             return await self._reject(candidate_id, parent, child, (screen,))
-        self._ensure_room(EvalStage.CONFIRM)
-        await self._move(candidate_id, "screening", "confirming")
+        if status != "confirming":
+            self._ensure_room(EvalStage.CONFIRM)
+            await self._move(candidate_id, "screening", "confirming")
         confirm = await self._stage(candidate_id, parent, child, self._plan(EvalStage.CONFIRM))
         if confirm.decision is Decision.REJECT:
             return await self._reject(candidate_id, parent, child, (screen, confirm))
@@ -286,19 +298,21 @@ class PairedEvaluator:
                     f"experiment {self.experiment_id} froze promotion rule {stored}; refusing {self.rule_hash}"
                 )
 
-    async def _preconditions(self, candidate_id: str) -> tuple[HarnessBundle, HarnessBundle]:
+    async def _preconditions(self, candidate_id: str) -> tuple[HarnessBundle, HarnessBundle, str]:
         async with self.s.engine.connect() as conn:
             row = (await conn.execute(sa.select(candidates).where(candidates.c.id == candidate_id))).first()
         if row is None:
             raise EvaluationError(f"candidate {candidate_id} is not in the archive")
-        if row.status != "proposed" or row.child_version_hash is None:
+        if row.status not in ("proposed", "screening", "confirming") or row.child_version_hash is None:
             raise EvaluationError(f"candidate {candidate_id} is {row.status}; only proposed candidates are evaluated")
         active = await self.registry.active(self.experiment_id, self.agent_id)
         if active != row.parent_version_hash:
             raise EvaluationError(
                 f"candidate {candidate_id} was made from {row.parent_version_hash}, but the active version is {active}"
             )
-        return await self.registry.get(row.parent_version_hash), await self.registry.get(row.child_version_hash)
+        parent = await self.registry.get(row.parent_version_hash)
+        child = await self.registry.get(row.child_version_hash)
+        return parent, child, str(row.status)
 
     def _ensure_room(self, stage: EvalStage) -> None:
         if self.s.ledger is not None:
@@ -328,9 +342,16 @@ class PairedEvaluator:
     async def _stage(
         self, candidate_id: str, parent: HarnessBundle, child: HarnessBundle, plan: _Stage
     ) -> EvaluationComparison:
-        self._progress(f"   {plan.stage.value}: {len(plan.task_ids)} tasks x {plan.repeats} repeat(s), paired")
+        finished = await self._interrupted(candidate_id, plan)
+        if finished is not None:
+            return finished
+        self._progress(
+            f"   {plan.stage.value}: {len(plan.task_ids)} tasks x {plan.repeats} repeat(s), paired"
+            + (f"; {len(plan.done)} runs kept from before" if plan.run_ids else "")
+        )
+        opened = dict(plan.run_ids)
         async with self.s.engine.begin() as conn:
-            for role, bundle in (("parent", parent), ("child", child)):
+            for role, bundle in () if opened else (("parent", parent), ("child", child)):
                 plan.run_ids[role] = self._new_id()
                 await conn.execute(
                     sa.insert(benchmark_runs).values(
@@ -354,7 +375,9 @@ class PairedEvaluator:
         for i, (task_id, repeat) in enumerate(pairs):
             order = (("parent", parent), ("child", child))
             for role, bundle in order if i % 2 == 0 else tuple(reversed(order)):
-                evaluation = await self._graded_run(plan, role, bundle, task_id, repeat)
+                evaluation = plan.done.get((task_id, repeat, role)) or await self._graded_run(
+                    plan, role, bundle, task_id, repeat
+                )
                 fault = evaluation.attribution is Attribution.ENVIRONMENT
                 passed[(task_id, repeat, role)] = None if fault else evaluation.passed
                 if role == "child" and evaluation.security.violation:
@@ -398,6 +421,46 @@ class PairedEvaluator:
         )
         return comparison
 
+    async def _interrupted(self, candidate_id: str, plan: _Stage) -> EvaluationComparison | None:
+        """The stage's comparison if it already finished; otherwise load what an interrupted stage left into
+        ``plan`` (its two benchmark runs and their graded runs, with the graded runs' cost)."""
+        runs, graded, t = benchmark_runs.c, task_evaluations.c, sealed_trajectories.trajectories.c
+        async with self.s.engine.connect() as conn:
+            comparison = (
+                await conn.execute(
+                    sa.select(evaluation_comparisons.c.payload).where(
+                        evaluation_comparisons.c.candidate_id == candidate_id,
+                        evaluation_comparisons.c.stage == plan.stage.value,
+                    )
+                )
+            ).scalar_one_or_none()
+            if comparison is not None:
+                return EvaluationComparison.model_validate(comparison)
+            opened = (
+                await conn.execute(
+                    sa.select(benchmark_runs).where(runs.candidate_id == candidate_id, runs.stage == plan.stage.value)
+                )
+            ).all()
+            if not opened:
+                return None
+            for r in opened:
+                if (tuple(r.task_ids), tuple(r.seeds), r.repeats) != (plan.task_ids, plan.seeds, plan.repeats) or (
+                    r.benchmark_lock_hash != self.s.grader.lock_hash
+                ):
+                    raise EvaluationError(f"the interrupted {plan.stage.value} of {candidate_id} had another plan")
+                plan.run_ids[r.role] = str(r.id)
+            role_of = {v: k for k, v in plan.run_ids.items()}
+            rows = await conn.execute(
+                sa.select(task_evaluations.c.payload, t.cost_usd)
+                .join(sealed_trajectories.trajectories, t.id == graded.trajectory_id)
+                .where(graded.benchmark_run_id.in_(role_of))
+            )
+            for payload, cost in rows:
+                e = TaskEvaluation.model_validate(payload)
+                plan.done[(e.task_id, e.repeat_idx, role_of[e.benchmark_run_id])] = e
+                plan.cost_usd += float(cost)
+        return None
+
     def _comparison(
         self, candidate_id: str, plan: _Stage, stats: PairedStats, unsafe: int, decision: Decision
     ) -> EvaluationComparison:
@@ -437,7 +500,7 @@ class PairedEvaluator:
         evidence = None
         if report is not None:
             artifacts = TrackingArtifactStore(self.s.blobs)
-            evidence = artifacts.put(_evidence(report), "application/json")
+            evidence = artifacts.put(evidence_bytes(report), "application/json")
             await self.sealed.register_artifacts(artifacts.records.values())
         evaluation = task_evaluation(self._new_id(), plan.run_ids[role], trajectory, report, evidence)
         async with self.s.engine.begin() as conn:
@@ -552,7 +615,7 @@ class PairedEvaluator:
         return EvaluationOutcome(candidate_id, Decision.PROMOTE, comparisons, record)
 
 
-def _evidence(report: GradeReport) -> bytes:
+def evidence_bytes(report: GradeReport) -> bytes:
     """The grade report as stored evidence (sealed artifact; never shown to the learner)."""
     doc = {
         "task_id": report.task_id,

@@ -47,7 +47,8 @@ def fairness_violations(configs: Sequence[ExperimentConfig]) -> list[str]:
         )
     seeds: dict[Baseline, set[int]] = defaultdict(set)
     for cfg in configs:
-        seeds[cfg.baseline].add(cfg.seed)
+        if cfg.baseline is not Baseline.ABLATION:  # ablations may run fewer seeds, disclosed (methodology section 8)
+            seeds[cfg.baseline].add(cfg.seed)
     seed_sets = {frozenset(s) for s in seeds.values()}
     if len(seed_sets) > 1:
         detail = ", ".join(f"{b.value}={sorted(s)}" for b, s in sorted(seeds.items()))

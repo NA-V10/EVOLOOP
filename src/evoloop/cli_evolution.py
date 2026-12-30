@@ -27,7 +27,7 @@ from evoloop.contracts.harness import HarnessBundle
 from evoloop.contracts.model import ModelConfig
 from evoloop.contracts.protocols import ModelProvider
 from evoloop.evolution.archive import ApprovalQueue, ArchiveError, CandidateArchive
-from evoloop.evolution.generator import CandidateGenerator, Evidence
+from evoloop.evolution.generator import CandidateGenerator, evidence_from
 from evoloop.evolution.harness_store import HarnessStore
 from evoloop.experiments.catalog import load_yaml_contract
 from evoloop.meta.bandit import PolicyError
@@ -92,16 +92,10 @@ async def _propose(args: argparse.Namespace) -> dict[str, object]:
             parent = load_yaml_contract(Path(args.harness), HarnessBundle)
             await registry.register(parent, origin="manual")
         patterns = await ExperienceStore(engine).patterns(args.min_members, args.min_tasks, scope=scope)
-        if not patterns:
+        evidence = evidence_from(patterns)
+        if evidence is None:
             raise DbCliError("no recurring failure pattern to aim at yet (analyze and cluster train runs first)")
-        top = max(patterns, key=lambda p: (len(p.task_ids), len(p.experience_ids), p.cluster_id))
-        evidence = Evidence(
-            category=top.category,
-            experience_ids=top.experience_ids,
-            task_count=len(top.task_ids),
-            lesson=top.lesson,
-            knowledge=tuple(p.lesson for p in patterns if p.lesson and p is not top),
-        )
+        top = next(p for p in patterns if p.experience_ids == evidence.experience_ids)
         outcome = await CandidateGenerator(provider, config).propose(parent, StrategyArm(arm), evidence, n=args.n)
         archive = CandidateArchive(engine, HarnessStore.open())
         recorded = [

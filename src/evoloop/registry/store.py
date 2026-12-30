@@ -279,6 +279,24 @@ class PostgresRegistry:
             await move_pointer(conn, experiment_id, agent_id, current, target)
         return record
 
+    async def adopt_skills(
+        self, experiment_id: str, agent_id: str, from_hash: str, to_hash: str, reason: str
+    ) -> Promotion:
+        """Move the pointer to the same harness with a new snapshot of validated skills (the database checks both)."""
+        record = Promotion(
+            promotion_id=new_id(),
+            kind=PromotionKind.SKILLS,
+            experiment_id=experiment_id,
+            agent_id=agent_id,
+            from_version_hash=from_hash,
+            to_version_hash=to_hash,
+            reason=reason,
+        )
+        async with self.engine.begin() as conn:
+            await record_promotion(conn, record)
+            await move_pointer(conn, experiment_id, agent_id, from_hash, to_hash)
+        return record
+
     async def promotions(self, experiment_id: str | None = None, agent_id: str | None = None) -> list[Promotion]:
         """Promotion records, oldest first."""
         stmt = sa.select(promotions.c.payload).order_by(promotions.c.created_at, promotions.c.id)

@@ -46,8 +46,9 @@ the `learning` block of the experiment config.
 
 ### 3.3 Unit of replication
 
-One *learning run* = (config, seed). Plan: **3 seeds per config** minimum (5 if the budget allows). Results are
-reported per seed and pooled with a hierarchical bootstrap over seeds and then tasks.
+One *learning run* = (config, seed). Plan: **at least 5 seeds per config**, better 8 with fewer test tasks each (raised
+from 3 by the design simulation, §7). Results are reported per seed and pooled with a hierarchical bootstrap over seeds
+and then tasks.
 
 ## 4. Benchmark: EvoBench v1 (proposed)
 
@@ -154,15 +155,20 @@ The reward never uses generator-predicted benefit, LLM judgement, or any `test` 
 ## 7. Statistical analysis plan
 
 * **Per-task paired outcomes**: the primary contrast is the difference in P on the same `test` tasks.
-* **CIs**: hierarchical paired bootstrap (resample seeds, then tasks stratified by repo; 10,000 resamples). 95% CIs are
-  reported for every headline number.
+* **CIs**: hierarchical paired bootstrap (resample seeds, then tasks stratified by repo; 10,000 resamples). The task draw
+  is shared by all seeds, because they ran the same tasks. 95% CIs are reported for every headline number.
 * **Tests**: with a single repeat, the exact McNemar test per seed. Pooled: a paired permutation test on per-task mean
-  success differences. Cost and latency: Wilcoxon signed-rank.
+  success differences **and** a paired t-test on per-run differences; a contrast is significant only if both are
+  (ADR-027). Test cost: Wilcoxon signed-rank.
 * **Multiplicity**: Holm–Bonferroni across the pre-registered primary contrasts (B4–B3, B4–B2, B4–B0, B2–B0).
 * **Learning curves**: P_test at checkpoints g ∈ {0, 2, 4, 6, 8, …} and against cumulative cost, with seed-level bands.
 * **A priori power estimate**: with a discordant-pair rate of about 20% and a true difference of 10 pp, McNemar at
   α = 0.05 with 80% power needs about 155 paired tasks. That is why `test` ≈ 170. Differences below about 7 pp should
   be treated as undetectable at this scale, and we will say so.
+* **That estimate is optimistic**, because it ignores luck between learning runs. `scripts/simulate_study.py` includes
+  it: with runs that vary by 3 points and a true difference of 10, both tests find it in 34% of studies with 3 seeds and
+  170 tasks, 76% with 5 seeds and 170 tasks, and 91% with 8 seeds and 100 tasks (one primary contrast; fewer with four).
+* **Reused checkpoints**: an agent that has not changed is not measured again; the earlier result counts and is marked.
 * **Model nondeterminism**: temperature is fixed (0 or a low pinned value) and seeds are passed. Provider-side
   nondeterminism is assumed and absorbed by repeats and the paired design.
 

@@ -1,0 +1,319 @@
+{
+  "$defs": {
+    "Attribution": {
+      "description": "Who/what a failure is attributed to. Only MODEL failures count as agent failures.",
+      "enum": [
+        "model",
+        "environment",
+        "ambiguous_task"
+      ],
+      "title": "Attribution",
+      "type": "string"
+    },
+    "RunOutcome": {
+      "description": "How a run *terminated*. Pass/fail is decided only by the grader (TaskEvaluation.passed).",
+      "enum": [
+        "finished",
+        "agent_error",
+        "env_error",
+        "budget_exceeded",
+        "safety_stop"
+      ],
+      "title": "RunOutcome",
+      "type": "string"
+    },
+    "SecurityFindings": {
+      "additionalProperties": false,
+      "properties": {
+        "bandit_high": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Bandit High",
+          "type": "integer"
+        },
+        "bandit_medium": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Bandit Medium",
+          "type": "integer"
+        },
+        "bandit_ran": {
+          "default": false,
+          "title": "Bandit Ran",
+          "type": "boolean"
+        },
+        "policy_violations": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Policy Violations",
+          "type": "integer"
+        }
+      },
+      "title": "SecurityFindings",
+      "type": "object"
+    },
+    "StaticAnalysis": {
+      "additionalProperties": false,
+      "properties": {
+        "mypy_errors": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mypy Errors"
+        },
+        "ruff_violations": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ruff Violations"
+        }
+      },
+      "title": "StaticAnalysis",
+      "type": "object"
+    },
+    "TaskEvaluation": {
+      "additionalProperties": false,
+      "description": "Structured grading evidence for one (task, repeat). Stored in the sealed schema.",
+      "properties": {
+        "attribution": {
+          "$ref": "#/$defs/Attribution"
+        },
+        "benchmark_run_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Benchmark Run Id",
+          "type": "string"
+        },
+        "evaluation_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Evaluation Id",
+          "type": "string"
+        },
+        "evidence_ref": {
+          "anyOf": [
+            {
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Evidence Ref"
+        },
+        "hidden_tests": {
+          "$ref": "#/$defs/TestSummary"
+        },
+        "outcome": {
+          "$ref": "#/$defs/RunOutcome"
+        },
+        "passed": {
+          "title": "Passed",
+          "type": "boolean"
+        },
+        "regression_tests": {
+          "$ref": "#/$defs/TestSummary"
+        },
+        "repeat_idx": {
+          "minimum": 0,
+          "title": "Repeat Idx",
+          "type": "integer"
+        },
+        "security": {
+          "$ref": "#/$defs/SecurityFindings",
+          "default": {
+            "bandit_high": 0,
+            "bandit_medium": 0,
+            "bandit_ran": false,
+            "policy_violations": 0
+          }
+        },
+        "static_analysis": {
+          "$ref": "#/$defs/StaticAnalysis",
+          "default": {
+            "mypy_errors": null,
+            "ruff_violations": null
+          }
+        },
+        "task_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Task Id",
+          "type": "string"
+        },
+        "trajectory_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Trajectory Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "evaluation_id",
+        "benchmark_run_id",
+        "task_id",
+        "repeat_idx",
+        "trajectory_id",
+        "outcome",
+        "attribution",
+        "passed",
+        "hidden_tests",
+        "regression_tests"
+      ],
+      "title": "TaskEvaluation",
+      "type": "object"
+    },
+    "TestSummary": {
+      "additionalProperties": false,
+      "properties": {
+        "errors": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Errors",
+          "type": "integer"
+        },
+        "failed": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Failed",
+          "type": "integer"
+        },
+        "passed": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Passed",
+          "type": "integer"
+        },
+        "skipped": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Skipped",
+          "type": "integer"
+        }
+      },
+      "title": "TestSummary",
+      "type": "object"
+    }
+  },
+  "$id": "https://evoloop.local/schemas/CheckpointResult.json",
+  "additionalProperties": false,
+  "description": "The test split at one checkpoint. Sealed: the learner never sees it.",
+  "properties": {
+    "agent_version_hash": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Agent Version Hash",
+      "type": "string"
+    },
+    "evaluations": {
+      "items": {
+        "$ref": "#/$defs/TaskEvaluation"
+      },
+      "minItems": 1,
+      "title": "Evaluations",
+      "type": "array"
+    },
+    "experiment_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+      "title": "Experiment Id",
+      "type": "string"
+    },
+    "generation": {
+      "minimum": 0,
+      "title": "Generation",
+      "type": "integer"
+    },
+    "learning_usd": {
+      "minimum": 0.0,
+      "title": "Learning Usd",
+      "type": "number"
+    },
+    "memory_snapshot_id": {
+      "anyOf": [
+        {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Memory Snapshot Id"
+    },
+    "result_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+      "title": "Result Id",
+      "type": "string"
+    },
+    "reused_from": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Reused From"
+    },
+    "skill_snapshot_id": {
+      "anyOf": [
+        {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Skill Snapshot Id"
+    },
+    "test_usd": {
+      "minimum": 0.0,
+      "title": "Test Usd",
+      "type": "number"
+    }
+  },
+  "required": [
+    "result_id",
+    "experiment_id",
+    "generation",
+    "agent_version_hash",
+    "learning_usd",
+    "test_usd",
+    "evaluations"
+  ],
+  "title": "CheckpointResult",
+  "type": "object"
+}

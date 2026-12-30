@@ -68,9 +68,10 @@ artifact tables, and tables deferred to later milestones) is listed in ADR-020.
 * **sealed.benchmark_runs (I)**: `id, benchmark_version_id, split, agent_version_id, seeds[], repeats, purpose, env_manifest jsonb`
 * **sealed.task_evaluations (I)**: `id, benchmark_run_id, task_id, repeat_idx, trajectory_id, passed, hidden_tests jsonb, regression_tests jsonb, static_analysis jsonb, security jsonb, attribution, evidence_ref`
 * **sealed.evaluation_comparisons (I)**: `id, candidate_id, parent_run_id, child_run_id, stage{screen,confirm}, n_tasks, paired_diff, ci_low, ci_high, regression_rate, safety_violations, decision, rule_hash`
-* **experiments**: `id, name, baseline{B0..B4,ablation}, config_yaml, config_hash, seed, code_commit, lock_hash, env_manifest jsonb, status, started_at, ended_at`
-* **experiment_results (I)**: `id, experiment_id, checkpoint_generation, test_benchmark_run_id, cumulative_cost_usd, metrics jsonb (MetricsSnapshot)`
-* **promotions (I)**: `id, candidate_id NULL, from_version_id, to_version_id, kind{promote,reject,rollback}, comparison_id NULL, criteria_snapshot jsonb, approved_by NULL, reason, ts`
+* **sealed.experiments (I)**: `id (<study>.<config name>), name, arm, seed, config_hash, config jsonb, plan_hash, plan jsonb (StudyPlan), environment jsonb (EnvironmentManifest)`. Written before the first run (ADR-027).
+* **sealed.experiment_steps (I)**: `experiment_id, key, seq, payload jsonb`. The journal; the step `completed` closes it.
+* **sealed.experiment_results (I)**: `id, experiment_id, generation, agent_version_hash, reused_from NULL, payload jsonb (CheckpointResult)`
+* **promotions (I)**: `id, candidate_id NULL, from_version_id, to_version_id, kind{promote,reject,rollback,initialize,skills}, comparison_id NULL, criteria_snapshot jsonb, approved_by NULL, reason, ts`
 * **jobs**: `id, kind, payload jsonb, state, attempts, locked_by, run_after`. A Postgres-backed queue.
 * **audit.audit_log (I)**: `id, ts, actor, action, entity_type, entity_id, details jsonb`
 
@@ -157,8 +158,9 @@ pilot and M8 calibration. They are not recommendations derived from data.
 
 ## 5. Export format
 
-`evoloop export <experiment_id>` writes `export/<id>/` containing `manifest.json` (all versions and hashes, env
-manifest, config, benchmark manifest), `agent_versions.jsonl`, `trajectories.jsonl`, `events.jsonl`,
-`experiences.jsonl`, `memory.jsonl`, `candidates.jsonl`, `choices.jsonl`, `rewards.jsonl`, `evaluations.jsonl`,
-`results.jsonl` and an `artifacts/` subset. A `SHA256SUMS` file covers all of them. Test-split hidden tests are never
-exported; they are referenced by hash only.
+`evoloop experiment export --experiment <id>` writes `<out>/<id>/` with `manifest.json` (config, study plan, environment,
+costs, deviations, reported model ids), one sorted `.jsonl` file per kind of record (agent versions, trajectories,
+events, experiences, memory, skills and trials, candidates, policies, choices, rewards, promotions, benchmark runs,
+evaluations, comparisons, results, steps) and an `artifacts/` subset (final patches, policy states). `SHA256SUMS` covers
+all of them, and the same experiment always exports to the same bytes. Test-split hidden tests are never exported;
+their output is referenced by hash only.

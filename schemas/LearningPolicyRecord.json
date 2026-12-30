@@ -1,5 +1,15 @@
 {
   "$defs": {
+    "PolicyChangeKind": {
+      "description": "How a learning-policy version came to be (ADR-026).",
+      "enum": [
+        "initial",
+        "update",
+        "rollback"
+      ],
+      "title": "PolicyChangeKind",
+      "type": "string"
+    },
     "SelectorAlgorithm": {
       "enum": [
         "uniform",
@@ -10,14 +20,99 @@
       ],
       "title": "SelectorAlgorithm",
       "type": "string"
+    },
+    "SelectorConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "algorithm": {
+          "$ref": "#/$defs/SelectorAlgorithm"
+        },
+        "arms": {
+          "default": [
+            "episodic_retrieval",
+            "semantic_consolidation",
+            "skill_extraction",
+            "planning_policy",
+            "tool_policy",
+            "workflow",
+            "retrieval_policy"
+          ],
+          "items": {
+            "$ref": "#/$defs/StrategyArm"
+          },
+          "title": "Arms",
+          "type": "array"
+        },
+        "feature_spec": {
+          "default": "repo-v1",
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Feature Spec",
+          "type": "string"
+        },
+        "fixed_arm": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StrategyArm"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "prior_variance": {
+          "default": 1.0,
+          "exclusiveMinimum": 0.0,
+          "title": "Prior Variance",
+          "type": "number"
+        },
+        "ridge": {
+          "default": 1.0,
+          "exclusiveMinimum": 0.0,
+          "title": "Ridge",
+          "type": "number"
+        },
+        "ucb_alpha": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ucb Alpha"
+        }
+      },
+      "required": [
+        "algorithm"
+      ],
+      "title": "SelectorConfig",
+      "type": "object"
+    },
+    "StrategyArm": {
+      "description": "REPO improvement strategies (methodology section 6.1).",
+      "enum": [
+        "episodic_retrieval",
+        "semantic_consolidation",
+        "skill_extraction",
+        "planning_policy",
+        "tool_policy",
+        "workflow",
+        "retrieval_policy"
+      ],
+      "title": "StrategyArm",
+      "type": "string"
     }
   },
   "$id": "https://evoloop.local/schemas/LearningPolicyRecord.json",
   "additionalProperties": false,
+  "description": "One immutable policy version. The current policy of a family is its latest version: a rollback is a new\nversion that restores an earlier state, so history is never rewritten.",
   "properties": {
-    "algorithm": {
-      "$ref": "#/$defs/SelectorAlgorithm"
-    },
     "family": {
       "maxLength": 128,
       "minLength": 1,
@@ -25,17 +120,14 @@
       "title": "Family",
       "type": "string"
     },
-    "feature_spec": {
-      "maxLength": 128,
-      "minLength": 1,
-      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
-      "title": "Feature Spec",
+    "feature_spec_hash": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Feature Spec Hash",
       "type": "string"
     },
-    "hyperparams": {
-      "additionalProperties": true,
-      "title": "Hyperparams",
-      "type": "object"
+    "kind": {
+      "$ref": "#/$defs/PolicyChangeKind",
+      "default": "initial"
     },
     "parent_id": {
       "anyOf": [
@@ -59,6 +151,52 @@
       "title": "Policy Id",
       "type": "string"
     },
+    "reason": {
+      "anyOf": [
+        {
+          "maxLength": 2000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Reason"
+    },
+    "restored_from": {
+      "anyOf": [
+        {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Restored From"
+    },
+    "reward_id": {
+      "anyOf": [
+        {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Reward Id"
+    },
+    "selector": {
+      "$ref": "#/$defs/SelectorConfig"
+    },
     "state_hash": {
       "pattern": "^sha256:[0-9a-f]{64}$",
       "title": "State Hash",
@@ -74,9 +212,8 @@
     "policy_id",
     "family",
     "version",
-    "algorithm",
-    "hyperparams",
-    "feature_spec",
+    "selector",
+    "feature_spec_hash",
     "state_hash"
   ],
   "title": "LearningPolicyRecord",

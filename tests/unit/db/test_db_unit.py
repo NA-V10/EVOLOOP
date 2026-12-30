@@ -50,7 +50,7 @@ def test_settings_never_expose_the_password() -> None:
 def test_frozen_migration_values_match_the_current_contracts() -> None:
     """Migrations copy enum values as literals. If a contract enum changes, this fails: write a new migration
     rather than editing an applied one."""
-    m1, m2, m3, m4, m5 = (migration(f"000{i}") for i in range(1, 6))
+    m1, m2, m3, m4, m5, m6 = (migration(f"000{i}") for i in range(1, 7))
     assert tuple(Workload) == m1.WORKLOADS
     assert tuple(RunOutcome) == m1.OUTCOMES
     assert m1.CORE_PURPOSES == CORE_PURPOSES
@@ -64,7 +64,7 @@ def test_frozen_migration_values_match_the_current_contracts() -> None:
     assert m2.LEARNING_PURPOSES == tables.LEARNING_PURPOSES
     assert m3.SKILL_STATUSES == tables.SKILL_STATUSES and m3.ARMS == tables.TRIAL_ARMS
     assert m3.SOURCES == tables.PROVENANCE_SOURCES and m3.RELATIONS == tables.PROVENANCE_RELATIONS
-    assert m1.IMMUTABLE + m2.IMMUTABLE + m3.IMMUTABLE + m5.TABLES == IMMUTABLE_TABLES
+    assert m1.IMMUTABLE + m2.IMMUTABLE + m3.IMMUTABLE + m5.TABLES + m6.TABLES == IMMUTABLE_TABLES
     assert m4.STRATEGY_ARMS == tables.STRATEGY_ARMS and m4.RISK_LEVELS == tables.RISK_LEVELS
     assert m4.APPROVAL_STATES == tables.APPROVAL_STATES and m4.CANDIDATE_STATUSES == tables.CANDIDATE_STATUSES
     assert tuple((arm.value, p) for arm, prefixes in ALLOWED_PATHS.items() for p in prefixes) == m4.ALLOWED_PATHS
@@ -76,7 +76,10 @@ def test_frozen_migration_values_match_the_current_contracts() -> None:
     assert float(m5.EPS) == EPS
     assert m2.down_revision == m1.revision and m3.down_revision == m2.revision and m4.down_revision == m3.revision
     assert m5.down_revision == m4.revision
-    assert migrate.head_revision() == m5.revision
+    assert m6.STRATEGY_ARMS == tables.STRATEGY_ARMS and m6.ALGORITHMS == tables.ALGORITHMS
+    assert m6.POLICY_CHANGES == tables.POLICY_CHANGES and float(m6.EPS) == EPS
+    assert m6.down_revision == m5.revision
+    assert migrate.head_revision() == m6.revision
 
 
 def test_purposes_are_split_between_core_and_sealed() -> None:

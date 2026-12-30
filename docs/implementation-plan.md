@@ -512,7 +512,7 @@ parent selection. Each got a test, and all were then caught.
 
 ## Milestone 6 report (2026-12-27)
 
-**Status: all five exit criteria met; awaiting your review.** Branch `m6-evaluation`.
+**Status: all five exit criteria met; approved and merged 2026-12-30.**
 
 Verified with every gate of `scripts/check.py`, run as four parallel shards rather than through the script: 744 tests
 passed (all that pytest collects; none failed or skipped), and ruff, mypy --strict, import-linter and schema drift are
@@ -571,3 +571,66 @@ screening subset, and the bootstrap quantile. Each got a test and was then caugh
 * The pilot split is at ceiling for gpt-6-luna, so real comparisons would mostly be "no difference" (M4).
 * M7's bandit will see few rewards per run (R5); the gate's strictness directly limits how many it gets.
 
+## Milestone 7 report (2026-12-30)
+
+**Status: all three exit criteria met; awaiting your review.** Branch `m7-repo`.
+
+Verified with every gate of `scripts/check.py`, run as parallel shards: 795 tests
+passed (all that pytest collects; none failed or skipped), and ruff, mypy --strict, import-linter and schema drift are
+clean.
+
+| Exit criterion | Status | Evidence |
+|---|---|---|
+| On a synthetic environment with a known best arm per context, LinTS regret is below uniform | **met** | `tests/unit/meta/test_bandit.py`: 300 rounds, 6 seeds, exact (not estimated) regret. LinTS is below uniform on every seed with the example config, and below half of it with a prior variance that matches the reward scale. **See the finding below: this does not hold at the planned run length.** |
+| Rewards are constructible only from comparisons | **met** | `tests/integration/test_repo.py`: the evaluation plane issues them from sealed comparisons and the database recomputes them. Forged values, components, costs or comparison lists, a partial list, a changed definition, and any reward written by the learner are refused. No comparison, no reward. |
+| Policy rollback restores state bit-exactly | **met** | Same file: after a rollback the state bytes and hash equal the checkpoint's, and the policy makes the same choice with the same scores and propensities. Re-applying the reward gives the earlier version's exact hash. |
+
+**Main finding: with the example settings, the bandit does not beat uniform in a run of the planned length.** Regret
+relative to uniform (1.00 = no better than choosing at random), and the runs in which it was lower, over 60 simulated
+runs:
+
+| Selector | 12 rounds | 30 rounds | 100 rounds |
+|---|---|---|---|
+| LinTS, prior variance 1.0 (example B4 config) | 0.99 (22/60) | 1.00 (30/60) | 0.95 (47/60) |
+| LinTS, prior variance 0.1 | 0.98 (24/60) | 0.97 (36/60) | 0.79 (60/60) |
+| LinTS, prior variance 0.01 | 0.96 (28/60) | 0.83 (50/60) | 0.45 (60/60) |
+| LinUCB, alpha 1.0 | 1.00 (22/60) | 0.95 (43/60) | 0.71 (60/60) |
+| LinUCB, alpha 0.5 | 1.01 (18/60) | 0.89 (52/60) | 0.44 (60/60) |
+| Non-contextual TS | 0.99 (23/60) | 1.00 (25/60) | 0.99 (31/60) |
+
+The example schedule has 12 generations, so at most 12 rewards. The environment is also kind: the best arm is worth 0.4
+more reward than the others, with noise of 0.1. Real differences will probably be smaller. No setting helps at 12
+rounds; a smaller prior variance helps from about 30. This is risk R5, now measured: as configured, H3 (the
+meta-policy learns) would probably come out as "no effect" whether or not the idea works.
+
+**Delivered** (ADR-026).
+* **Bandit core** (`meta/bandit.py`, `meta/features.py`): LinTS, LinUCB, non-contextual TS, fixed arm and the uniform
+  control (B3), with logged propensities.
+* **Policy store** (`meta/policy.py`): versions, checkpoints, choices, updates, rollback, and replay of the chain.
+* **Learning context** (`meta/history.py`): from the train batch's experiences, clusters and knowledge, and from past
+  verified rewards.
+* **Rewards** (`evaluation/reward_store.py`) and measured generation cost on candidates.
+* **Database**: migration `0006_m7` (three tables, the episode view, guards on policies, choices, candidates and
+  rewards).
+* **CLI**: `evoloop policy show | history | episodes | verify | rollback`, and `candidates propose --choice`.
+
+**Sensitivity check.** Each of 26 database guards and 21 Python defences was disabled in turn, and each makes a test
+fail. One was missed at first: that environment faults do not count towards the dominant failure category. It got a
+test, as did the similar rule for refuted diagnoses.
+
+**Not done / known limitations:**
+* No command runs whole generations. The integration test drives one cycle step by step; the loop is the M8 experiment
+  manager's job.
+* No real-provider cycle has been run: everything uses scripted candidates and graders. $0.805 is left.
+* A choice whose candidates were all invalid teaches the policy nothing directly, only through the risk feature.
+* Candidates are evaluated one after another against the active version. After a promotion the remaining siblings are
+  dropped, so the reward's "max over candidates" may cover fewer candidates than were generated.
+* A candidate left in `screening` or `confirming` by a crash blocks its choice's reward: M6 evaluations do not resume.
+* The learner reports its own generation cost (ADR-026).
+
+**Risks before M8:**
+* **Run length and exploration (R5).** Before the experiments are pre-registered, choose a smaller prior variance (about
+  0.01) and at least 30, better 100, rewards per run, or fewer arms. The choice must be made now, on simulations, not
+  after seeing results.
+* **Budget.** The remaining $0.805 cannot fund M8 (about $15 to $40 estimated earlier), and longer runs cost more.
+* The pilot benchmark has no selection split and is at ceiling for the current model, so it cannot show learning.

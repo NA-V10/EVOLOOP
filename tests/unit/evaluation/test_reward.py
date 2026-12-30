@@ -24,6 +24,7 @@ def _reward_payload() -> dict[str, object]:
         "comparison_ids": ["cmp"],
         "reward": 0.1,
         "components": comps.model_dump(mode="json"),
+        "cost_usd": 0.0,
     }
 
 

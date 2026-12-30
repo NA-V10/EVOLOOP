@@ -1,7 +1,8 @@
 """CLI commands for the evolution engine (M5, ADR-024).
 
 ``evoloop candidates propose --strategy ARM``   ask the improver for patches aimed at the top recurring failure
-                                              pattern; each proposal is archived (valid, awaiting approval, or invalid)
+                                              pattern; each proposal is archived (valid, awaiting approval, or
+                                              invalid). ``--choice ID`` uses the arm the meta-policy chose (M7)
 ``evoloop candidates list|show``             the archive
 ``evoloop candidates approve|deny ID --note``  the human decision on a high-risk candidate (operator login only)
 ``evoloop lineage HASH [--descendants]``      lineage edges above or below a version
@@ -19,7 +20,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from evoloop.analysis.store import ExperienceStore
-from evoloop.cli_db import DbCliError, add_db_role_arg, engine_for
+from evoloop.cli_db import DbCliError, add_db_role_arg, artifact_root, engine_for
 from evoloop.contracts.candidate import Candidate
 from evoloop.contracts.enums import CandidateStatus, StrategyArm
 from evoloop.contracts.harness import HarnessBundle
@@ -29,10 +30,13 @@ from evoloop.evolution.archive import ApprovalQueue, ArchiveError, CandidateArch
 from evoloop.evolution.generator import CandidateGenerator, Evidence
 from evoloop.evolution.harness_store import HarnessStore
 from evoloop.experiments.catalog import load_yaml_contract
+from evoloop.meta.bandit import PolicyError
+from evoloop.meta.policy import PolicyStore
 from evoloop.registry.store import PostgresRegistry, RegistryError
 from evoloop.runtime.providers.fake import FakeProvider, FakeScript
 from evoloop.runtime.providers.openai_compat import OpenAICompatibleProvider
 from evoloop.runtime.spend import MeteredProvider, SpendLedger
+from evoloop.trajectory.artifacts import LocalArtifactStore
 
 
 def _provider(args: argparse.Namespace, config: ModelConfig) -> ModelProvider:
@@ -69,17 +73,25 @@ def _summary(c: Candidate) -> dict[str, object]:
 
 
 async def _propose(args: argparse.Namespace) -> dict[str, object]:
+    if (args.strategy is None) == (args.choice is None):
+        raise DbCliError("give either --strategy or --choice")
     config = load_yaml_contract(Path(args.model), ModelConfig)
     provider = _provider(args, config)
     engine = engine_for(args.db_role)
     try:
         registry = PostgresRegistry(engine)
+        scope, arm = args.scope, args.strategy
+        if args.choice:
+            choice = await PolicyStore(engine, LocalArtifactStore(artifact_root())).choice(args.choice)
+            if scope not in (None, choice.experiment_id):
+                raise DbCliError(f"choice {args.choice} belongs to experiment {choice.experiment_id}")
+            scope, arm = choice.experiment_id, choice.arm.value
         if args.parent:
             parent = await registry.get(args.parent)
         else:
             parent = load_yaml_contract(Path(args.harness), HarnessBundle)
             await registry.register(parent, origin="manual")
-        patterns = await ExperienceStore(engine).patterns(args.min_members, args.min_tasks, scope=args.scope)
+        patterns = await ExperienceStore(engine).patterns(args.min_members, args.min_tasks, scope=scope)
         if not patterns:
             raise DbCliError("no recurring failure pattern to aim at yet (analyze and cluster train runs first)")
         top = max(patterns, key=lambda p: (len(p.task_ids), len(p.experience_ids), p.cluster_id))
@@ -90,15 +102,20 @@ async def _propose(args: argparse.Namespace) -> dict[str, object]:
             lesson=top.lesson,
             knowledge=tuple(p.lesson for p in patterns if p.lesson and p is not top),
         )
-        outcome = await CandidateGenerator(provider, config).propose(
-            parent, StrategyArm(args.strategy), evidence, n=args.n
-        )
+        outcome = await CandidateGenerator(provider, config).propose(parent, StrategyArm(arm), evidence, n=args.n)
         archive = CandidateArchive(engine, HarnessStore.open())
         recorded = [
-            await archive.record(parent, p, created_by=f"improver:{p.model_config_hash}", scope=args.scope)
+            await archive.record(
+                parent,
+                p,
+                created_by=f"improver:{p.model_config_hash}",
+                scope=scope,
+                choice_id=args.choice,
+                generation_cost_usd=outcome.cost_per_proposal_usd,
+            )
             for p in outcome.proposals
         ]
-    except RegistryError as exc:
+    except (RegistryError, PolicyError) as exc:
         raise DbCliError(str(exc)) from exc
     finally:
         await engine.dispose()
@@ -153,7 +170,8 @@ def add_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> Non
     ca = sub.add_parser("candidates", help="improvement candidates: propose, list, show, approve, deny")
     cas = ca.add_subparsers(dest="candidates_command", required=True)
     pr = cas.add_parser("propose", help="ask the improver for patches aimed at the top recurring failure pattern")
-    pr.add_argument("--strategy", required=True, choices=[a.value for a in StrategyArm])
+    pr.add_argument("--strategy", choices=[a.value for a in StrategyArm])
+    pr.add_argument("--choice", help="strategy choice id: use the arm and experiment the meta-policy chose")
     pr.add_argument("--model", required=True, help="improver ModelConfig YAML")
     pr.add_argument("--parent", help="parent version hash (default: --harness, registered if needed)")
     pr.add_argument("--harness", default="configs/harness/v0.yaml")

@@ -6,6 +6,7 @@ Inputs are EvaluationComparison records and *measured* generation costs; generat
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping, Sequence
 from typing import Final
 
@@ -72,7 +73,11 @@ def issue_reward(
     generation_costs_usd: Mapping[str, float],
     config: RewardConfig,
 ) -> VerifiedReward:
-    """Aggregate per-candidate rewards for one strategy choice into a VerifiedReward."""
+    """Aggregate per-candidate rewards for one strategy choice into a VerifiedReward.
+
+    ``generation_costs_usd`` covers every candidate of the choice. One that was never evaluated (invalid, denied, or
+    made obsolete by a sibling's promotion) has no comparison, so it adds to the choice's cost but earns nothing.
+    """
     by_candidate: dict[str, list[EvaluationComparison]] = {}
     for comp in comparisons:
         by_candidate.setdefault(comp.candidate_id, []).append(comp)
@@ -105,6 +110,7 @@ def issue_reward(
             "comparison_ids": comparison_ids,
             "reward": components.clipped,
             "components": components.model_dump(mode="json"),
+            "cost_usd": math.fsum((*generation_costs_usd.values(), *(c.cost_usd for c in comparisons))),
         },
         context=_CONTEXT,
     )

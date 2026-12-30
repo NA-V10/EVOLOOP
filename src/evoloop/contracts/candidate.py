@@ -39,6 +39,9 @@ class Candidate(Contract):
     expected_benefit: Text
     """Generator's prediction. Recorded for analysis only: never used for promotion or reward."""
     expected_cost_usd: NonNegFloat
+    """Also the generator's prediction; the measured cost is ``generation_cost_usd``."""
+    generation_cost_usd: NonNegFloat | None = None
+    """Measured cost of producing this candidate; required when it was made for a strategy choice."""
     regression_risks: tuple[Text, ...] = ()
     evaluation_plan: EvaluationPlan = EvaluationPlan()
     risk_level: RiskLevel

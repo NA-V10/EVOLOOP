@@ -58,6 +58,18 @@
     "arm": {
       "$ref": "#/$defs/StrategyArm"
     },
+    "arm_propensities": {
+      "additionalProperties": {
+        "maximum": 1.0,
+        "minimum": 0.0,
+        "type": "number"
+      },
+      "propertyNames": {
+        "$ref": "#/$defs/StrategyArm"
+      },
+      "title": "Arm Propensities",
+      "type": "object"
+    },
     "arm_scores": {
       "additionalProperties": {
         "type": "number"
@@ -98,8 +110,8 @@
       "type": "string"
     },
     "propensity": {
+      "exclusiveMinimum": 0.0,
       "maximum": 1.0,
-      "minimum": 0.0,
       "title": "Propensity",
       "type": "number"
     },
@@ -116,6 +128,7 @@
     "context",
     "arm",
     "arm_scores",
+    "arm_propensities",
     "propensity",
     "rng_seed"
   ],

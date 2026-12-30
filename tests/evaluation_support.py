@@ -133,11 +133,11 @@ def proposal(marker: str, parent: HarnessBundle = V0) -> Proposal:
 
 
 async def archive_candidate(
-    learner: AsyncEngine, marker: str, parent: HarnessBundle = V0, store: Path | None = None
+    learner: AsyncEngine, marker: str, parent: HarnessBundle = V0, store: Path | None = None, **record: Any
 ) -> Candidate:
     root = store or Path(tempfile.mkdtemp(prefix="evoloop-store-"))
     archive = CandidateArchive(learner, HarnessStore.open(root))
-    return await archive.record(parent, proposal(marker, parent), created_by="test")
+    return await archive.record(parent, proposal(marker, parent), created_by="test", **record)
 
 
 def evaluator(

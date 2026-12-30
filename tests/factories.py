@@ -62,7 +62,7 @@ from evoloop.contracts.events import (
     ToolSelected,
 )
 from evoloop.contracts.experience import EvidenceRef, Experience
-from evoloop.contracts.experiment import ExperimentConfig, RewardConfig
+from evoloop.contracts.experiment import ExperimentConfig, RewardConfig, SelectorConfig
 from evoloop.contracts.harness import HarnessBundle
 from evoloop.contracts.memory import (
     Applicability,
@@ -108,6 +108,7 @@ from evoloop.contracts.tools import TestSummary, ToolCall, ToolResult
 from evoloop.contracts.trajectory import RunResult, Trajectory
 from evoloop.evaluation.reward import issue_reward
 from evoloop.experiments.catalog import load_yaml_contract
+from evoloop.meta.bandit import initial_state
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIGS = ROOT / "configs"
@@ -435,6 +436,7 @@ def top_level_examples() -> list[BaseModel]:
             context=ctx,
             arm=StrategyArm.PLANNING_POLICY,
             arm_scores={StrategyArm.PLANNING_POLICY: 0.12, StrategyArm.WORKFLOW: 0.05},
+            arm_propensities={StrategyArm.PLANNING_POLICY: 0.61, StrategyArm.WORKFLOW: 0.39},
             propensity=0.61,
             rng_seed=42,
         ),
@@ -442,11 +444,11 @@ def top_level_examples() -> list[BaseModel]:
             policy_id="pol-1",
             family="repo-b4",
             version=1,
-            algorithm=SelectorAlgorithm.LIN_TS,
-            hyperparams={"prior_variance": 1.0, "ridge": 1.0},
-            feature_spec="repo-v1",
+            selector=SelectorConfig(algorithm=SelectorAlgorithm.LIN_TS),
+            feature_spec_hash=H2,
             state_hash=H,
         ),
+        initial_state(SelectorConfig(algorithm=SelectorAlgorithm.NON_CONTEXTUAL_TS), seed=1),
         EvaluationRequest(
             request_id="req-1",
             candidate_id="cand-1",

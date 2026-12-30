@@ -26,12 +26,14 @@ from evoloop.contracts.enums import (
     HypothesisStatus,
     MemoryStatus,
     MemoryType,
+    PolicyChangeKind,
     PromotionKind,
     ProvenanceRelation,
     ProvenanceSource,
     RiskLevel,
     RunOutcome,
     RunPurpose,
+    SelectorAlgorithm,
     SkillValidationStatus,
     StrategyArm,
     Workload,
@@ -527,6 +529,9 @@ candidates = sa.Table(
     sa.Column("created_by", sa.Text, nullable=False),
     sa.Column("payload", JSONB, nullable=False, comment="Candidate as recorded (status columns are authoritative)"),
     _created(),
+    sa.Column("generation_cost_usd", sa.Float, nullable=True, comment="measured; required with a choice_id (M7)"),
+    sa.CheckConstraint("generation_cost_usd >= 0", name="ck_candidates_generation_cost"),
+    sa.Index("ix_candidates_choice", "choice_id"),
     sa.CheckConstraint(_in("strategy", STRATEGY_ARMS), name="ck_candidates_strategy"),
     sa.CheckConstraint(_in("risk_level", RISK_LEVELS), name="ck_candidates_risk"),
     sa.CheckConstraint(_in("approval_state", APPROVAL_STATES), name="ck_candidates_approval"),
@@ -572,6 +577,91 @@ promotions = sa.Table(
     comment="immutable; every promotion, rejection, rollback and initial pointer (ADR-025)",
 )
 
+# ------------------------------------------------------------------ REPO meta-learner (M7)
+
+ALGORITHMS = tuple(SelectorAlgorithm)
+POLICY_CHANGES = tuple(PolicyChangeKind)
+
+learning_policies = sa.Table(
+    "learning_policies",
+    metadata,
+    sa.Column("id", UUID(as_uuid=False), primary_key=True, comment="LearningPolicyRecord.policy_id"),
+    sa.Column("family", sa.Text, nullable=False, comment="experiment id"),
+    sa.Column("version", sa.Integer, nullable=False),
+    sa.Column("kind", sa.Text, nullable=False),
+    sa.Column("parent_id", UUID(as_uuid=False), sa.ForeignKey("core.learning_policies.id"), nullable=True),
+    sa.Column("algorithm", sa.Text, nullable=False),
+    sa.Column("selector", JSONB, nullable=False, comment="SelectorConfig, frozen per family"),
+    sa.Column("feature_spec_hash", sa.Text, nullable=False),
+    sa.Column("state_hash", sa.Text, sa.ForeignKey("core.artifacts.sha256"), nullable=False, comment="PolicyState"),
+    sa.Column("reward_id", sa.Text, nullable=True, comment="the verified reward an update applied"),
+    sa.Column("restored_from", UUID(as_uuid=False), sa.ForeignKey("core.learning_policies.id"), nullable=True),
+    sa.Column("reason", sa.Text, nullable=True, comment="why a human rolled the policy back"),
+    sa.Column("actor", sa.Text, nullable=False, server_default=sa.text("current_user")),
+    sa.Column("payload", JSONB, nullable=False, comment="LearningPolicyRecord"),
+    _created(),
+    sa.UniqueConstraint("family", "version", name="uq_learning_policies_version"),
+    sa.CheckConstraint(_in("kind", POLICY_CHANGES), name="ck_learning_policies_kind"),
+    sa.CheckConstraint(_in("algorithm", ALGORITHMS), name="ck_learning_policies_algorithm"),
+    schema="core",
+    comment="immutable append-only chain per family; the latest version is the current policy (ADR-026)",
+)
+
+strategy_choices = sa.Table(
+    "strategy_choices",
+    metadata,
+    sa.Column("id", UUID(as_uuid=False), primary_key=True, comment="StrategyChoice.choice_id"),
+    sa.Column("learning_policy_id", UUID(as_uuid=False), sa.ForeignKey("core.learning_policies.id"), nullable=False),
+    sa.Column("experiment_id", sa.Text, nullable=False),
+    sa.Column("generation", sa.Integer, nullable=False),
+    sa.Column("arm", sa.Text, nullable=False),
+    sa.Column("propensity", sa.Float, nullable=False),
+    sa.Column("rng_seed", sa.BigInteger, nullable=False),
+    sa.Column("payload", JSONB, nullable=False, comment="StrategyChoice"),
+    _created(),
+    sa.UniqueConstraint("experiment_id", "generation", name="uq_strategy_choices_generation"),
+    sa.CheckConstraint(_in("arm", STRATEGY_ARMS), name="ck_strategy_choices_arm"),
+    sa.CheckConstraint("propensity > 0 AND propensity <= 1", name="ck_strategy_choices_propensity"),
+    sa.CheckConstraint("generation >= 0", name="ck_strategy_choices_generation"),
+    schema="core",
+    comment="immutable; one choice per experiment and generation, made by the current policy",
+)
+
+verified_rewards = sa.Table(
+    "verified_rewards",
+    metadata,
+    sa.Column("id", sa.Text, primary_key=True, comment="VerifiedReward.reward_id"),
+    sa.Column("choice_id", UUID(as_uuid=False), sa.ForeignKey("core.strategy_choices.id"), nullable=False),
+    sa.Column("comparison_ids", ARRAY(UUID(as_uuid=False)), nullable=False, comment="sealed.evaluation_comparisons"),
+    sa.Column("reward", sa.Float, nullable=False),
+    sa.Column("cost_usd", sa.Float, nullable=False, comment="generation plus evaluation of all its candidates"),
+    sa.Column("config", JSONB, nullable=False, comment="RewardConfig, frozen per experiment"),
+    sa.Column("actor", sa.Text, nullable=False, server_default=sa.text("current_user")),
+    sa.Column("payload", JSONB, nullable=False, comment="VerifiedReward"),
+    _created(),
+    sa.UniqueConstraint("choice_id", name="uq_verified_rewards_choice"),
+    schema="core",
+    comment="immutable; written by the evaluation plane only, recomputed by trigger, readable by the learner",
+)
+
+improvement_episodes = sa.table(
+    "improvement_episodes",
+    sa.column("choice_id", UUID(as_uuid=False)),
+    sa.column("experiment_id", sa.Text),
+    sa.column("generation", sa.Integer),
+    sa.column("arm", sa.Text),
+    sa.column("learning_policy_id", UUID(as_uuid=False)),
+    sa.column("candidate_ids", ARRAY(UUID(as_uuid=False))),
+    sa.column("promoted_candidate_id", UUID(as_uuid=False)),
+    sa.column("reward_id", sa.Text),
+    sa.column("reward", sa.Float),
+    sa.column("cost_usd", sa.Float),
+    sa.column("reward_components", JSONB),
+    sa.column("created_at", sa.DateTime(timezone=True)),
+    schema="core",
+)
+"""Improvement memory: a view over choices, their candidates and rewards, so it can never disagree with them."""
+
 IMMUTABLE_TABLES: tuple[str, ...] = (
     "core.model_configs",
     "core.agent_versions",
@@ -599,6 +689,9 @@ IMMUTABLE_TABLES: tuple[str, ...] = (
     "sealed.task_evaluations",
     "sealed.evaluation_comparisons",
     "core.promotions",
+    "core.learning_policies",
+    "core.strategy_choices",
+    "core.verified_rewards",
 )
 """Tables whose rows can never be updated or deleted (trigger ``core.reject_mutation``). Trajectories are guarded
 separately: updatable only while unfinalized, and only in their end-of-run columns. Experiences (status only) and

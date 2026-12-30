@@ -1,0 +1,184 @@
+# evobench-hard 0.1.0 manifest. GENERATED; content hash sha256:2caab884c8e513aee07f5337dc6d43e4c8c0422d97e446a45a0defaa225e05ce
+name: evobench-hard
+version: 0.1.0
+tasks:
+- task_id: loomq-cancellation
+  repository:
+    name: loomq
+    commit: 81cbfccd740805c34dffecb9e2b42dca35c51314
+  family: bugfix
+  difficulty: hard
+  tags:
+  - asyncio
+  - multi-symptom
+- task_id: loomq-journal
+  repository:
+    name: loomq
+    commit: 084709991f32e3bf95774bf337c16a702975b820
+  family: feature
+  difficulty: hard
+  tags:
+  - caching
+  - multi-file
+- task_id: loomq-one-runner
+  repository:
+    name: loomq
+    commit: a2b6af49f384ced6c1162610b82b00cdfb45a72e
+  family: refactor
+  difficulty: medium
+  tags:
+  - duplication
+  - asyncio
+- task_id: loomq-resources
+  repository:
+    name: loomq
+    commit: 4b7db9c23c6bad936fbea5a8c159403cb7a380b4
+  family: feature
+  difficulty: hard
+  tags:
+  - scheduling
+  - asyncio
+- task_id: mergekit-apply-tests
+  repository:
+    name: mergekit
+    commit: 7a4b17dc7cc86b2c6296be6236cf60a3652d4435
+  family: testfix
+  difficulty: hard
+  tags:
+  - search
+  - spec
+- task_id: mergekit-exact-text
+  repository:
+    name: mergekit
+    commit: ee257abb3ee71ac3504307d3de3041ae611c33f8
+  family: bugfix
+  difficulty: hard
+  tags:
+  - text
+  - format
+  - multi-file
+- task_id: mergekit-strict-types
+  repository:
+    name: mergekit
+    commit: 6c4900e02410fe494ab75ee9ba9179060a3dcdf5
+  family: typefix
+  difficulty: medium
+  tags:
+  - mypy
+  - multi-symptom
+- task_id: mergekit-three-way
+  repository:
+    name: mergekit
+    commit: ac57b557a1ba01c108a2a2cbc7a323a355462e4c
+  family: feature
+  difficulty: hard
+  tags:
+  - algorithm
+  - spec
+- task_id: tabula-copy-area
+  repository:
+    name: tabula
+    commit: c32f0fdfa182c366a0031dde2bb4aa0dc0ee05b9
+  family: feature
+  difficulty: hard
+  tags:
+  - references
+  - overlap
+- task_id: tabula-cycle-errors
+  repository:
+    name: tabula
+    commit: 5317913ef777164f3849cac456248d37866c6278
+  family: bugfix
+  difficulty: hard
+  tags:
+  - graph
+  - multi-symptom
+- task_id: tabula-row-operations
+  repository:
+    name: tabula
+    commit: e0c91ce17d94443f602443f54fc8aee6597cbbe9
+  family: feature
+  difficulty: hard
+  tags:
+  - multi-file
+  - references
+- task_id: tabula-stale-totals
+  repository:
+    name: tabula
+    commit: 4fb67acd24b7386f232ff8049bebd028ea55b265
+  family: bugfix
+  difficulty: hard
+  tags:
+  - dependencies
+  - multi-symptom
+- task_id: trove-constraint-tests
+  repository:
+    name: trove
+    commit: 67b2d14adbf829a2dd4b62b4f82518bd0bbd3e0d
+  family: testfix
+  difficulty: hard
+  tags:
+  - versions
+  - spec
+- task_id: trove-install-plan
+  repository:
+    name: trove
+    commit: 96eb69226d7e200c68490b13a51543f18e901834
+  family: feature
+  difficulty: hard
+  tags:
+  - ordering
+  - cycles
+- task_id: trove-one-name-rule
+  repository:
+    name: trove
+    commit: 9c891c0e5322f0fe86c4a2493834e76f9d94e8c9
+  family: refactor
+  difficulty: hard
+  tags:
+  - multi-file
+  - duplication
+- task_id: trove-wrong-solutions
+  repository:
+    name: trove
+    commit: 3b0e7596fb5342acf53eb19f1d32640220b122c4
+  family: bugfix
+  difficulty: hard
+  tags:
+  - search
+  - multi-symptom
+- task_id: weft-escaping-rules
+  repository:
+    name: weft
+    commit: 25f9aaf3167cee1682858c2ddc67f8a6b505531b
+  family: bugfix
+  difficulty: hard
+  tags:
+  - security
+  - multi-symptom
+- task_id: weft-inheritance
+  repository:
+    name: weft
+    commit: e85e581e9896dbe473ced99a4dfbb68892989723
+  family: feature
+  difficulty: hard
+  tags:
+  - multi-file
+  - language
+- task_id: weft-raw-and-trim
+  repository:
+    name: weft
+    commit: 59e3380a13b59a68d1d6458c2561372142e3fb3d
+  family: feature
+  difficulty: medium
+  tags:
+  - lexer
+- task_id: weft-scopes
+  repository:
+    name: weft
+    commit: 9d8be09a1df4727f1527f4ec9ff3333c31e37dc9
+  family: bugfix
+  difficulty: hard
+  tags:
+  - scoping
+  - multi-symptom

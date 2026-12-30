@@ -1,0 +1,65 @@
+# EvoBench hard tasks, first batch (0.1.0, draft)
+
+Twenty tasks over five small pure-Python repositories (about 340 to 800 lines each) that were written for this project. The
+pilot tasks were too easy for the task model to show any improvement; these are meant to be hard enough. **Whether they
+are is not known yet: no model has tried them.** That needs a calibration with real runs (target: the plain agent B0
+solves 30–60%, research-methodology.md section 4).
+
+This is a draft for EvoBench v1, not a frozen version. Tasks may still change or be dropped after calibration.
+
+| Repository | Split | Task | Family | Difficulty |
+|---|---|---|---|---|
+| tabula (spreadsheet engine) | train | tabula-copy-area | feature | hard |
+|  |  | tabula-cycle-errors | bugfix | hard |
+|  |  | tabula-row-operations | feature | hard |
+|  |  | tabula-stale-totals | bugfix | hard |
+| weft (template engine) | train | weft-escaping-rules | bugfix | hard |
+|  |  | weft-inheritance | feature | hard |
+|  |  | weft-raw-and-trim | feature | medium |
+|  |  | weft-scopes | bugfix | hard |
+| trove (dependency resolver) | selection | trove-constraint-tests | testfix | hard |
+|  |  | trove-install-plan | feature | hard |
+|  |  | trove-one-name-rule | refactor | hard |
+|  |  | trove-wrong-solutions | bugfix | hard |
+| loomq (asyncio workflow runner) | test | loomq-cancellation | bugfix | hard |
+|  |  | loomq-journal | feature | hard |
+|  |  | loomq-one-runner | refactor | medium |
+|  |  | loomq-resources | feature | hard |
+| mergekit (diff, patch and merge) | test | mergekit-apply-tests | testfix | hard |
+|  |  | mergekit-exact-text | bugfix | hard |
+|  |  | mergekit-strict-types | typefix | medium |
+|  |  | mergekit-three-way | feature | hard |
+
+The difficulty column is the author's guess. What is meant to make the tasks hard:
+
+* The rules are written down completely, in the task or in a document in the repository, but the visible tests cover few of
+  them. An agent that stops when the visible tests pass will usually fail.
+* Bug reports describe symptoms. There are several causes, and not all are mentioned.
+* Features touch several modules and interact with rules that already exist.
+
+## Splits
+
+`splits/draft.yaml` separates the tasks by repository: 6 for training, 2 reserved for skill trials, 4 for judging candidates
+and 8 for the final measurement. These numbers are far too small to detect a realistic learning effect; the batch is for
+calibration and for rehearsing a study.
+
+## What is here, and what is not
+
+As for the pilot (ADR-018): `tasks.yaml`, `manifest.yaml` and `sealed.lock.json` are committed. The base trees in `repos/` are
+generated and ignored by git. The solved repositories, hidden tests and reference patches are only in
+`benchmarks/sealed/evobench-hard/`, which never enters git. **Keep a private backup of
+`benchmarks/sealed/evobench-hard/source/`**: without it, the benchmark can be neither rebuilt nor graded.
+
+```bash
+evoloop bench-build --source benchmarks/sealed/evobench-hard/source --public benchmarks/evobench-hard \
+    --sealed benchmarks/sealed/evobench-hard/build --name evobench-hard --version 0.1.0
+evoloop bench-validate --public benchmarks/evobench-hard --sealed benchmarks/sealed/evobench-hard/build
+```
+
+## Validation (2026-12-30)
+
+All 20 tasks pass `bench-validate` in the sandbox: the hidden tests fail on the base, the visible tests pass on it (except for
+the two `testfix` tasks, where they fail by design), and the reference passes both without touching a protected path.
+
+The tasks were drafted by Claude Opus 5.6. If the task model is from the same family, that is a known bias
+(research-methodology.md section 9).

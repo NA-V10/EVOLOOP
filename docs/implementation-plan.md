@@ -637,7 +637,7 @@ test, as did the similar rule for refuted diagnoses.
 
 ## Milestone 8, offline part (2026-12-30)
 
-**Status: the machinery is built and tested on scripted agents; Milestone 8 itself is not complete.** None of its exit
+**Status: the machinery is built and tested on scripted agents (approved and merged 2026-12-30); Milestone 8 itself is not complete.** None of its exit
 criteria is met yet, because each needs real runs. No real model was called and nothing was spent.
 
 Verified with every gate of `scripts/check.py`, run as parallel shards: 870 tests passed (all that
@@ -645,7 +645,7 @@ pytest collects; none failed or skipped), and ruff, mypy --strict, import-linter
 
 | Exit criterion of M8 | Status |
 |---|---|
-| EvoBench v1 frozen and calibrated | **not started**: the tasks are not written |
+| EvoBench v1 frozen and calibrated | **started**: a first batch of 20 harder tasks is written and validated (`benchmarks/evobench-hard/`), not calibrated; the target is about 400 |
 | Pre-registration committed before runs | the study plan and its checks exist; no plan has been written |
 | B0 to B4 and ablations run, all runs exported with manifests | works on scripted agents; no real run |
 | Every number regenerated from exports | works on scripted agents (`evoloop experiment report`) |
@@ -709,7 +709,11 @@ minutes per run, one at a time. Improver and extractor calls are small and left 
 (one in the retrieval log, five in the database); their tests were made specific.
 
 **Not done / known limitations:**
-* EvoBench v1 is not written. The pilot benchmark is at ceiling and has no selection split, so it can measure nothing.
+* EvoBench v1 has a first batch of 20 tasks (`benchmarks/evobench-hard/`, with a selection split). No model has tried them, so
+  their difficulty is unknown. The pilot benchmark is at ceiling and has no selection split, so it can measure nothing.
+* A benchmark's identity (the manifest hash) covers task ids, base trees and families, but not the task statements or the
+  sealed bundles. Changing a statement or a hidden test leaves it the same. To be fixed before a version is frozen; the
+  pilot's recorded hash must stay valid.
 * Ablation A3 cannot run, and off-policy estimates for H3 are not computed (ADR-027).
 * Arms run one after another unless started side by side, so a model that changes in between would favour one arm.
 * The example configs still have the old settings; nothing was changed before a decision.

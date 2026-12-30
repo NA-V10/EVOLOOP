@@ -1,0 +1,10 @@
+# Draft split of evobench-hard 0.1.0, disjoint by repository. Fixed before any run on these tasks. The learner trains on
+# tabula and weft; candidates are judged on trove; the result is measured on loomq and mergekit. Two train-repository
+# tasks (one per repository) are reserved for skill trials and are never run as train tasks.
+# refactor, testfix and typefix do not occur in train.
+name: evobench-hard-draft
+manifest_hash: "sha256:2caab884c8e513aee07f5337dc6d43e4c8c0422d97e446a45a0defaa225e05ce"
+train_repositories: [tabula, weft]
+selection_repositories: [trove]
+test_repositories: [loomq, mergekit]
+trial_tasks: [tabula-stale-totals, weft-raw-and-trim]

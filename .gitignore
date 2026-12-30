@@ -16,7 +16,7 @@ var/
 # Sealed benchmark material (hidden tests, reference solutions) never enters this repo
 benchmarks/sealed/
 # Generated task base trees: each is public to its agent, but together they reveal each other's solutions (ADR-018)
-benchmarks/evobench-pilot/repos/
+benchmarks/evobench*/repos/
 
 # Secrets
 .env

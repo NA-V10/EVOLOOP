@@ -123,3 +123,22 @@ same agent and limits as the repeated check. It cost $0.018.
   to zero.
 * **This does not measure the difficulty again.** Four hand-picked tasks with one attempt each say nothing reliable about
   how many tasks are solved. The 35% above belongs to the old tool format.
+
+### All 20 tasks with strict tool schemas (2026-12-30)
+
+The same setup on all 20 tasks, one new attempt each (the four above were run again). It cost $0.073.
+
+| | Old agent | Clearer rule (ADR-030) | Rationale first, strict (ADR-031) |
+|---|---|---|---|
+| Solved | 8 of 20 (22 to 61%) | 6 of 20 (15 to 52%) | 6 of 20 (15 to 52%) |
+| Edits refused for a missing rationale | 94 of 234 | 77 of 218 | **0 of 153** |
+| Runs that did not finish by themselves | 7 | 2 | 1 |
+| Cost | $0.091 | $0.085 | $0.073 |
+
+* Solved: `loomq-one-runner`, `loomq-resources`, `mergekit-three-way`, `tabula-copy-area`, `trove-install-plan`,
+  `weft-scopes`. By split: train 2 of 8, selection 1 of 4, test 3 of 8.
+* **30% is the lower edge of the 30 to 60% target**, and one attempt per task leaves a wide interval.
+* **The refused edits were not what made the tasks hard.** Without them, no more tasks were solved.
+* 13 of the 14 failures finished normally with passing visible tests and failing hidden tests. The other one,
+  `weft-inheritance`, ran out of steps in all but the second check, where it stopped after five refused edits.
+* Over the three checks, 3 tasks were solved every time, 7 sometimes and 10 never.

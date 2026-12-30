@@ -15,7 +15,7 @@ Status values: Proposed → Accepted / Rejected / Superseded.
 * ADR-026: **Accepted** (M7 REPO meta-learner, 2026-12-30; approved with the M7 merge).
 * ADR-027: **Accepted** (M8 experiment manager and analysis, 2026-12-30; approved with the merge).
 * ADR-028: **Accepted** (benchmark identity, 2026-12-30; approved with the merge). Amends ADR-018.
-* ADR-029: **Proposed** (M9 API and dashboard, 2026-12-30).
+* ADR-029: **Accepted** (M9 API and dashboard, 2026-12-30; approved with the merge).
 * ADR-030: **Accepted** (clearer rationale rule in the initial agent, 2026-12-30; decided by the user).
 * ADR-031: **Accepted** (rationale first, strict tool schemas, 2026-12-30; decided by the user).
 
@@ -716,3 +716,4 @@ must share the model config, as before.
 
 **Measured afterwards** (2026-12-30, one attempt at each of the four tasks with the most refused edits): 0 of 46 edits were
 refused, against 45 of 90 in the check before. Both changes were on, so this does not say which one did it.
+On all 20 tasks it was 0 of 153 edits. 6 of 20 tasks were solved, as in the check before.

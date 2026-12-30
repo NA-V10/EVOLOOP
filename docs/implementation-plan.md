@@ -712,15 +712,15 @@ minutes per run, one at a time. Improver and extractor calls are small and left 
 * EvoBench v1 has a first batch of 20 tasks (`benchmarks/evobench-hard/`, with a selection split). gpt-6-luna solved 8 of 20 in
   one run each, for $0.0046 per run. A fifth of its steps were lost to edits without the required rationale. The initial
   agent now states that rule more clearly (ADR-030), which did not fix it: a repeated check solved 6 of 20, and a third of
-  the edits were still refused. With the rationale first and strict tool schemas (ADR-031), none of 46 edits was refused
-  on the four worst tasks; the difficulty with that format is not measured yet. The pilot benchmark is at ceiling and has no selection split, so it can measure nothing.
+  the edits were still refused. With the rationale first and strict tool schemas (ADR-031), none of 153 edits
+  was refused in a third check, which solved 6 of 20 again: 30%, the lower edge of the 30 to 60% target. The pilot benchmark is at ceiling and has no selection split, so it can measure nothing.
 * Fixed after the M8 offline part (ADR-028): a benchmark's identity now also covers the task statements and the sealed
   bundles. The pilot keeps its old hash and can only be used for pilots.
 * Ablation A3 cannot run, and off-policy estimates for H3 are not computed (ADR-027).
 * Arms run one after another unless started side by side, so a model that changes in between would favour one arm.
 * The example configs still have the old settings; nothing was changed before a decision.
 
-**Risks:** the budget ($0.610 left after the difficulty checks) covers only calibration of some tasks; a full test of REPO costs hundreds of dollars
+**Risks:** the budget ($0.537 left after the difficulty checks) covers only calibration of some tasks; a full test of REPO costs hundreds of dollars
 and weeks of machine time; and with four primary contrasts the chance of finding a real gain is lower than above.
 
 ## Milestone 9 report (2026-12-30)

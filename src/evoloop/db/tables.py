@@ -692,6 +692,9 @@ IMMUTABLE_TABLES: tuple[str, ...] = (
     "core.learning_policies",
     "core.strategy_choices",
     "core.verified_rewards",
+    "sealed.experiments",
+    "sealed.experiment_steps",
+    "sealed.experiment_results",
 )
 """Tables whose rows can never be updated or deleted (trigger ``core.reject_mutation``). Trajectories are guarded
 separately: updatable only while unfinalized, and only in their end-of-run columns. Experiences (status only) and

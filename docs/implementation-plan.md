@@ -14,7 +14,7 @@ milestone order follows the spec exactly.
 | 5 | Candidate generation, HarnessPatch validation, risk classifier, archive, parent selection, harness git store | Invalid or forbidden-path patches are rejected. High-risk patches go to approval. Lineage is queryable. |
 | 6 | Grader, paired evaluation, statistics, promotion gate, rollback, sealed schema | Leakage tests pass (learner role is denied on sealed). Benchmark-tampering test aborts. A regression candidate is rejected and preserved. An improving scripted candidate is promoted and traceable. Rollback restores the pointer. |
 | 7 | REPO: features, LinTS/LinUCB, policy versioning, checkpoint and rollback; B3 uniform selector | Simulation test: on a synthetic bandit environment with a known best arm per context, LinTS regret is below uniform. Rewards are constructible only from comparisons. Policy rollback restores state bit-exactly. |
-| 8 | EvoBench v1 freeze, calibration, pre-registration, B0–B4 plus ablation runs | Pre-registration committed before runs. All runs exported with manifests. The analysis notebook regenerates every number from exports. |
+| 8 | EvoBench v1 freeze, calibration, pre-registration, B0–B4 plus ablation runs | Pre-registration committed before runs. All runs exported with manifests. `evoloop experiment report` regenerates every number from exports (a tested command instead of a notebook, ADR-027). |
 | 9 | API completion plus dashboard views | All views render real data from M8 runs, with empty states otherwise. Approval queue works end-to-end. |
 | 10 | Reproducibility package, technical report | Clean-machine replay from exports reproduces reported tables. The report lists deviations and null results. |
 
@@ -573,7 +573,7 @@ screening subset, and the bootstrap quantile. Each got a test and was then caugh
 
 ## Milestone 7 report (2026-12-30)
 
-**Status: all three exit criteria met; awaiting your review.** Branch `m7-repo`.
+**Status: all three exit criteria met; approved and merged 2026-12-30.**
 
 Verified with every gate of `scripts/check.py`, run as parallel shards: 795 tests
 passed (all that pytest collects; none failed or skipped), and ruff, mypy --strict, import-linter and schema drift are
@@ -634,3 +634,86 @@ test, as did the similar rule for refuted diagnoses.
   after seeing results.
 * **Budget.** The remaining $0.805 cannot fund M8 (about $15 to $40 estimated earlier), and longer runs cost more.
 * The pilot benchmark has no selection split and is at ceiling for the current model, so it cannot show learning.
+
+## Milestone 8, offline part (2026-12-30)
+
+**Status: the machinery is built and tested on scripted agents; Milestone 8 itself is not complete.** None of its exit
+criteria is met yet, because each needs real runs. No real model was called and nothing was spent.
+
+Verified with every gate of `scripts/check.py`, run as parallel shards: 870 tests passed (all that
+pytest collects; none failed or skipped), and ruff, mypy --strict, import-linter and schema drift are clean.
+
+| Exit criterion of M8 | Status |
+|---|---|
+| EvoBench v1 frozen and calibrated | **not started**: the tasks are not written |
+| Pre-registration committed before runs | the study plan and its checks exist; no plan has been written |
+| B0 to B4 and ablations run, all runs exported with manifests | works on scripted agents; no real run |
+| Every number regenerated from exports | works on scripted agents (`evoloop experiment report`) |
+
+**Delivered** (ADR-027).
+* **Experiment manager** (`experiments/manager.py`): whole generations for B0 to B4 on one path, with fairness checks,
+  budgets from the spend ledger, and test checkpoints.
+* **Resume** (`experiments/journal.py`, `runtime/outage.py`): a crash, an outage, a spent budget or a candidate waiting
+  for approval stops a run; the same command continues it. Tested with a crash after every single step, and in every
+  29th model call: the result is the same as without interruptions.
+* **Exports, statistics and report** (`experiments/export.py`, `metrics/inference.py`, `experiments/analysis.py`).
+* **Database**: migration `0007_m8` (three sealed tables with guards; skill snapshots may move the active pointer).
+* **CLI**: `evoloop experiment plan | run | export | report`. `run --dry-run` gives the worst-case cost.
+* **Design simulations**: `scripts/simulate_study.py` (about a minute, free).
+
+**Found and fixed on the way.** A policy's choices were not reproducible after its first reward (the random seed
+depended on random ids, from M7). A run cut off by an outage could be recorded as a missing result.
+
+**Findings from the simulations.** They describe the design under stated assumptions, not any agent.
+
+1. *The planned test would have produced false positives.* If learning runs differ by luck, the permutation test over
+   tasks calls equal arms different in 10 to 35% of studies. A result now also needs a test over runs, which keeps it
+   at 5% or below.
+2. *Three seeds are too few.* For a true gain of 10 points, runs that vary by 3 points, and one primary contrast:
+
+| Design | Finds the gain |
+|---|---|
+| 3 seeds, 170 test tasks | 34% |
+| 5 seeds, 170 test tasks | 76% |
+| 8 seeds, 100 test tasks | 91% |
+
+3. *The promotion rule is too strict.* On 80 selection tasks with 2 repeats, share of candidates promoted by true gain:
+
+| Regression limit | no gain | +5 points | +10 points | +20 points |
+|---|---|---|---|---|
+| 10% (example configs) | 1% | 6% | 18% | 72% |
+| 20% | 15% | 47% | 79% | 100% |
+
+   Tasks that pass only sometimes look like regressions. The looser limit also lets through more candidates that change
+   nothing.
+4. *The bandit needs many rewards.* Regret relative to uniform choice (1.00 = no better), 5 arms, after 12 / 30 / 100
+   rewards:
+
+| Prior variance | best arm +0.4 | best arm +0.1 |
+|---|---|---|
+| 1.0 (example configs) | 1.01 / 0.96 / 0.90 | 1.00 / 0.97 / 0.96 |
+| 0.01 | 0.98 / 0.78 / 0.37 | 1.02 / 0.94 / 0.79 |
+| 0.001 | 0.88 / 0.74 / 0.38 | 1.02 / 0.90 / 0.68 |
+
+**Cost of a real study.** At $0.0018 per run (measured on easy pilot tasks) to $0.0054 (a guess for harder ones), and 0.6
+minutes per run, one at a time. Improver and extractor calls are small and left out.
+
+| Design | Agent runs | Cost | Hours |
+|---|---|---|---|
+| B0 to B4, 5 seeds, 30 generations | 90,050 | $162 to $486 | 900 |
+| B0 to B4, 5 seeds, 12 generations | 31,940 | $57 to $172 | 319 |
+| B0 and B2, 8 seeds, 8 generations | 3,872 | $7 to $21 | 39 |
+| B0 and B2, 5 seeds, 6 generations | 2,190 | $4 to $12 | 22 |
+
+**Sensitivity check.** Each of 75 defences was disabled in turn, and each makes a test fail. Six were missed at first
+(one in the retrieval log, five in the database); their tests were made specific.
+
+**Not done / known limitations:**
+* EvoBench v1 is not written. The pilot benchmark is at ceiling and has no selection split, so it can measure nothing.
+* Ablation A3 cannot run, and off-policy estimates for H3 are not computed (ADR-027).
+* Arms run one after another unless started side by side, so a model that changes in between would favour one arm.
+* The example configs still have the old settings; nothing was changed before a decision.
+
+**Risks:** the budget ($0.805 left) covers only calibration of some tasks; a full test of REPO costs hundreds of dollars
+and weeks of machine time; and with four primary contrasts the chance of finding a real gain is lower than above.
+

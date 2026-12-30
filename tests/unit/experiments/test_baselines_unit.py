@@ -11,10 +11,10 @@ from evoloop.cli_experiment import planned_runs
 from evoloop.contracts.benchmark import BenchmarkManifest
 from evoloop.contracts.experiment import ExperimentConfig
 from evoloop.contracts.model import ChatMessage, ChatRequest
-from evoloop.experiments.baselines import ExperimentError, LearningSettings, PilotSplit
 from evoloop.experiments.catalog import ConfigCatalog, load_yaml_contract
 from evoloop.experiments.fairness import check_fairness
 from evoloop.experiments.overlay import learning_harness
+from evoloop.experiments.setup import ExperimentError, LearningSettings, PilotSplit
 from evoloop.runtime.providers.fake import FakeProvider, FakeScript
 from evoloop.runtime.spend import BudgetExhaustedError, MeteredProvider, SpendLedger, worst_case_usd
 from tests import factories
@@ -67,8 +67,8 @@ def test_the_pilot_split_is_repository_disjoint_and_reserves_trial_tasks() -> No
     assert {repo[t] for t in (*split.train, *split.trial)} == {"ledger", "minicron"}
     assert not set(split.trial) & set(split.train) and len(split.train) == 6 and len(split.test) == 4
     assert split.digest() == PilotSplit.load(PILOT / "splits" / "m4-pilot.yaml", manifest()).digest()
-    runs = [planned_runs(c, split, LearningSettings()) for c in pilot_configs()]
-    assert runs == [8, 8 + 6, 8 + 6 + 4]
+    runs = [sum(planned_runs(c, split, LearningSettings()).values()) for c in pilot_configs()]
+    assert runs == [4, 8 + 6, 8 + 6 + 4]  # B0's agent never changes: its second checkpoint is reused
 
 
 @pytest.mark.parametrize(

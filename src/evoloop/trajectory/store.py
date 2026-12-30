@@ -281,6 +281,13 @@ class TrajectoryStore:
         async with self.engine.connect() as conn:
             return await self._events(conn, trajectory_id, types)
 
+    async def cost_of(self, experiment_id: str) -> float:
+        """Total model cost of the experiment's runs in this schema."""
+        t = self.t.trajectories.c
+        async with self.engine.connect() as conn:
+            total = await conn.execute(sa.select(sa.func.sum(t.cost_usd)).where(t.experiment_id == experiment_id))
+            return float(total.scalar_one() or 0.0)
+
     async def list(self, query: TrajectoryQuery) -> Page:
         if not query.purposes:
             raise ValueError("TrajectoryQuery.purposes must name at least one purpose")

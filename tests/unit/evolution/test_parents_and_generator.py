@@ -132,4 +132,4 @@ def test_the_generator_refuses_wrong_inputs() -> None:
 
 def test_editable_excerpt_marks_absent_paths() -> None:
     text = editable_excerpt(factories.v0_bundle(), StrategyArm.SKILL_EXTRACTION)
-    assert "/tools/guidance/invoke_skill = (absent; use op 'add')" in text and "/skills = " in text
+    assert "/tools/guidance/invoke_skill = (absent; use op 'add')" in text and "/skills" not in text

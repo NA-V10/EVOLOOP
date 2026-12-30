@@ -176,13 +176,15 @@ class Decision(StrEnum):
 
 
 class PromotionKind(StrEnum):
-    """A promotion-gate record (ADR-025). Only ``promote``, ``rollback`` and ``initialize`` move an active pointer."""
+    """A promotion-gate record (ADR-025). All but ``reject`` move an active pointer."""
 
     PROMOTE = "promote"
     REJECT = "reject"
     ROLLBACK = "rollback"
     INITIALIZE = "initialize"
     """The first pointer of an (experiment, agent): the initial version, before any candidate."""
+    SKILLS = "skills"
+    """The same harness with a new snapshot of validated skills; the evidence is their skill trials (ADR-027)."""
 
 
 class Baseline(StrEnum):

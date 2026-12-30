@@ -61,15 +61,18 @@ def learning_harness(
         retrieval = retrieval.model_copy(update={"episodic": RetrievalChannel(enabled=True, k=s.episodic_k)})
     if learning.consolidation:
         retrieval = retrieval.model_copy(update={"semantic": RetrievalChannel(enabled=True, k=s.semantic_k)})
-    tools = v0.tools
-    if skill_snapshot_id is not None and "invoke_skill" not in tools.enabled:
+    data = v0.model_dump()
+    data.update(workflow=workflow.model_dump(), retrieval=retrieval.model_dump())
+    harness = HarnessBundle.model_validate(data)
+    return harness if skill_snapshot_id is None else with_skills(harness, skill_snapshot_id)
+
+
+def with_skills(harness: HarnessBundle, skill_snapshot_id: str) -> HarnessBundle:
+    """``harness`` with another skill snapshot (and the tool to invoke skills); nothing else changes."""
+    tools = harness.tools
+    if "invoke_skill" not in tools.enabled:
         enabled: tuple[ToolName, ...] = (*tools.enabled, "invoke_skill")
         tools = tools.model_copy(update={"enabled": enabled})
-    data = v0.model_dump()
-    data.update(
-        workflow=workflow.model_dump(),
-        retrieval=retrieval.model_dump(),
-        tools=tools.model_dump(),
-        skills=SkillLibraryRef(snapshot_id=skill_snapshot_id).model_dump(),
-    )
+    data = harness.model_dump()
+    data.update(tools=tools.model_dump(), skills=SkillLibraryRef(snapshot_id=skill_snapshot_id).model_dump())
     return HarnessBundle.model_validate(data)

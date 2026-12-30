@@ -253,7 +253,8 @@ state is versioned independently (`LearningPolicy`), checkpointed after every up
 10. At pre-registered checkpoints the experiment manager runs the **test split** with the active version. The learner
     never sees those results.
 
-B0–B3 run the same loop with steps disabled or replaced (methodology §3.1).
+B0–B3 run the same loop with steps disabled or replaced (methodology §3.1). Every step is journaled, so an interrupted
+experiment continues where it stopped (ADR-027).
 
 ## 6. Sandbox and security model
 

@@ -87,8 +87,11 @@ def posterior(arm: ArmState, x: Sequence[float]) -> tuple[float, float]:
 
 
 def selection_seed(state: PolicyState, experiment_id: str, generation: int) -> int:
-    """Fixed by the policy state and the generation, so a choice cannot be redrawn until it looks better."""
-    return int(sha256_hex(canonical_json([state.content_hash(), experiment_id, generation]))[:13], 16)
+    """Fixed by what the policy has learned and the generation, so a choice cannot be redrawn until it looks better.
+    The ids of the applied rewards are left out: they are random, and with them the same experiment run twice would
+    choose differently after its first reward."""
+    learned = state.model_dump(mode="json", exclude={"applied_rewards"})
+    return int(sha256_hex(canonical_json([learned, experiment_id, generation]))[:13], 16)
 
 
 def _best(scores: dict[StrategyArm, float]) -> list[StrategyArm]:

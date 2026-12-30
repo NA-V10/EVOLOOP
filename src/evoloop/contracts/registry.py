@@ -21,6 +21,7 @@ from evoloop.contracts import (
     patch,
     sandbox,
     skill,
+    study,
     task,
     tools,
     trajectory,
@@ -63,6 +64,9 @@ SCHEMA_TARGETS: dict[str, Any] = {
     "Promotion": evaluation.Promotion,
     "ExperimentConfig": experiment.ExperimentConfig,
     "MetricsSnapshot": metrics.MetricsSnapshot,
+    "StudyPlan": study.StudyPlan,
+    "EnvironmentManifest": study.EnvironmentManifest,
+    "CheckpointResult": study.CheckpointResult,
 }
 
 

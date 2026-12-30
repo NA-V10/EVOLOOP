@@ -55,6 +55,7 @@ SCHEMA_TARGETS: dict[str, Any] = {
     "LearningContext": meta.LearningContext,
     "StrategyChoice": meta.StrategyChoice,
     "LearningPolicyRecord": meta.LearningPolicyRecord,
+    "PolicyState": meta.PolicyState,
     "EvaluationRequest": evaluation.EvaluationRequest,
     "TaskEvaluation": evaluation.TaskEvaluation,
     "EvaluationComparison": evaluation.EvaluationComparison,

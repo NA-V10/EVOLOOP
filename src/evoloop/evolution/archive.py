@@ -63,6 +63,7 @@ class CandidateArchive:
         scope: str | None = None,
         choice_id: str | None = None,
         generation: int = 0,
+        generation_cost_usd: float | None = None,
     ) -> Candidate:
         parent_hash = parent.content_hash()
         if proposal.parent_version_hash != parent_hash:
@@ -110,6 +111,7 @@ class CandidateArchive:
             supporting_experience_ids=proposal.supporting_experience_ids,
             expected_benefit=proposal.expected_benefit,
             expected_cost_usd=proposal.expected_cost_usd,
+            generation_cost_usd=generation_cost_usd,
             regression_risks=proposal.regression_risks,
             risk_level=risk,
             approval_state=approval,
@@ -127,6 +129,7 @@ class CandidateArchive:
                     id=candidate_id,
                     scope=scope,
                     choice_id=choice_id,
+                    generation_cost_usd=generation_cost_usd,
                     parent_version_hash=parent_hash,
                     child_version_hash=candidate.child_version_hash,
                     strategy=proposal.strategy.value,

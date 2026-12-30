@@ -100,6 +100,13 @@ class GenerationOutcome:
     proposals: tuple[Proposal, ...]
     rejected: tuple[str, ...]
     """Replies that were not a well-formed patch (never archived: there is no patch to keep)."""
+    cost_usd: float = 0.0
+    """Measured cost of every model call, rejected replies included."""
+
+    @property
+    def cost_per_proposal_usd(self) -> float:
+        """Each proposal's share of the measured cost (``Candidate.generation_cost_usd``)."""
+        return self.cost_usd / len(self.proposals) if self.proposals else 0.0
 
 
 def editable_excerpt(bundle: HarnessBundle, arm: StrategyArm) -> str:
@@ -134,6 +141,7 @@ class CandidateGenerator:
         digest = self.config.content_hash()
         proposals: list[Proposal] = []
         rejected: list[str] = []
+        spent = 0.0
         for i in range(n):
             earlier = "".join(f"\n- {p.description[:300]}" for p in proposals)
             knowledge = "".join(f"\n- {k[:500]}" for k in evidence.knowledge[:MAX_KNOWLEDGE])
@@ -152,6 +160,7 @@ class CandidateGenerator:
                 seed=self.config.seed,
             )
             response = await self.provider.complete(request)
+            spent += response.cost_usd
             calls = [c for c in response.tool_calls if c.name == TOOL.name and c.arguments is not None]
             if not calls:
                 rejected.append("no propose_patch call")
@@ -188,4 +197,4 @@ class CandidateGenerator:
                     model_config_hash=digest,
                 )
             )
-        return GenerationOutcome(tuple(proposals), tuple(rejected))
+        return GenerationOutcome(tuple(proposals), tuple(rejected), spent)

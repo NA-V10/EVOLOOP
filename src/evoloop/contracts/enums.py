@@ -202,6 +202,14 @@ class SelectorAlgorithm(StrEnum):
     FIXED_ARM = "fixed_arm"
 
 
+class PolicyChangeKind(StrEnum):
+    """How a learning-policy version came to be (ADR-026)."""
+
+    INITIAL = "initial"
+    UPDATE = "update"
+    ROLLBACK = "rollback"
+
+
 class RewardAggregate(StrEnum):
     MAX = "max"
     MEAN = "mean"

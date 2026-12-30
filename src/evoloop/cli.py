@@ -5,6 +5,7 @@
 * ``evoloop candidates ...`` and ``evoloop lineage`` drive the evolution engine (M5; see ``evoloop.cli_evolution``).
 * ``evoloop pointer``, ``evoloop promotions`` and ``evoloop rollback`` read and move active versions through the
   promotion gate's records (M6; see ``evoloop.cli_promotion``).
+* ``evoloop policy ...`` inspects and rolls back the REPO meta-policy (M7; see ``evoloop.cli_policy``).
 * ``evoloop experiment run`` runs baselines B0-B2 on a pilot split (M4; see ``evoloop.cli_experiment``).
 * ``evoloop bench-build`` builds a benchmark (public specs and base trees, sealed bundles and lock) from its sealed
   source; ``evoloop bench-validate`` checks every task in the sandbox (research-methodology section 4).
@@ -42,6 +43,8 @@ from evoloop.cli_experiment import add_parsers as add_experiment_parsers
 from evoloop.cli_experiment import experiment_command
 from evoloop.cli_memory import add_parsers as add_memory_parsers
 from evoloop.cli_memory import analyze_command, experiences_command, memory_command
+from evoloop.cli_policy import add_parsers as add_policy_parsers
+from evoloop.cli_policy import policy_command
 from evoloop.cli_promotion import add_parsers as add_promotion_parsers
 from evoloop.cli_promotion import promotion_command
 from evoloop.contracts.enums import RunPurpose, Workload
@@ -508,6 +511,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_experiment_parsers(sub)
     add_evolution_parsers(sub)
     add_promotion_parsers(sub)
+    add_policy_parsers(sub)
 
     cp = sub.add_parser("check-provider", help="one cheap request to verify the API key, model id and parameters")
     cp.add_argument("--model", required=True, help="ModelConfig YAML (provider='openai_compatible')")
@@ -554,6 +558,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             summary = asyncio.run(lineage_command(args))
         elif args.command in ("pointer", "promotions", "rollback"):
             summary = asyncio.run(promotion_command(args))
+        elif args.command == "policy":
+            summary = asyncio.run(policy_command(args))
         elif args.command == "experiment":
             summary = asyncio.run(experiment_command(args))
         elif args.command == "replay":

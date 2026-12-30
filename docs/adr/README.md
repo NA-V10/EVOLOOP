@@ -11,7 +11,8 @@ Status values: Proposed → Accepted / Rejected / Superseded.
 * ADR-022: **Accepted** (M3 analysis and memory, 2026-12-26; approved with the M3 merge). Amends ADR-007.
 * ADR-023: **Accepted** (M4 baselines and skills, 2026-12-26; approved with the M4 merge).
 * ADR-024: **Accepted** (M5 candidates and archive, 2026-12-27; approved with the M5 merge).
-* ADR-025: **Proposed** (M6 evaluation and promotion, 2026-12-27; listed in the M6 report for review).
+* ADR-025: **Accepted** (M6 evaluation and promotion, 2026-12-27; approved with the M6 merge).
+* ADR-026: **Proposed** (M7 REPO meta-learner, 2026-12-30; listed in the M7 report for review).
 
 ---
 
@@ -531,3 +532,43 @@ Residual risks: the bootstrap bound is trusted from the evaluation process; code
 the test process (as in M1); ruff findings never decide a pass; and with the pilot's small selection split the
 gate can certify only large effects (methodology §5.4, which is why the reported numbers come only from the sealed
 test split).
+
+## ADR-026 REPO: a deterministic bandit core, an append-only policy chain, and rewards the database recomputes
+**Context.** M7 adds the meta-policy that chooses an improvement strategy per generation and learns from verified
+rewards. It must be reproducible, restorable exactly, unable to learn from anything but evaluation results, and
+comparable with the uniform control (B3) on equal terms.
+**Decision.**
+* **Core** (`meta/bandit.py`, `meta/features.py`): pure functions in plain Python floats, no numerical library, so
+  the same inputs give the same bits. One ridge regression per arm. Thompson sampling draws each arm's score from
+  its exact normal distribution; propensities come from 1,000 further draws, counting the real draw as one, so the
+  chosen arm's is never 0. The whole distribution is logged. LinUCB, non-contextual TS, a fixed arm and uniform share
+  the code and keep the same statistics; an experiment differs from another only in its `SelectorConfig`.
+* **Features** `repo-v1`: 13 per arm (10 shared, 3 from the arm's own history), on fixed scales that are part of the
+  policy state. The category one-hot always sums to 1 and serves as the intercept. The risk feature is the shrunk
+  mean risk of the arm's past candidates, with invalid ones counted as high risk.
+* **No redraws.** A choice's random seed is derived from the policy state, the experiment and the generation, and there
+  is one choice per generation. Running a generation again returns the stored choice.
+* **Policy chain** (`core.learning_policies`). Every version is an immutable row; its state is an artifact named by its
+  hash. The latest version is the current policy, so there is no pointer to move. An update applies one reward. A
+  rollback appends a version with an earlier version's exact state hash; it needs the operator, because a learner
+  that could undo its own updates could discard bad rewards. `PolicyStore.verify` replays the chain and compares
+  every hash.
+* **Rewards** (`evaluation/reward_store.py`, `core.verified_rewards`). Issued by the evaluation role only, once per
+  choice, and only when none of its candidates can still be evaluated. The database recomputes the components, the
+  value and the cost from the sealed comparisons, requires all comparisons of the choice to be cited, and freezes
+  the reward definition per experiment. The learner reads the reward but none of its evidence.
+* **A choice without a comparison gets no reward** (all candidates invalid, denied or obsolete): the policy is not
+  updated. A made-up penalty would be a reward that no evaluation supports. Such candidates still raise the arm's
+  risk feature, and their generation cost counts in the reward record's cost when a sibling was evaluated.
+* **Obsolete siblings.** When one candidate of a choice is promoted, the others' parent is no longer active, so
+  the M6 gate can never evaluate them. They do not hold the reward up, and cannot be evaluated after it is issued.
+* **Improvement episodes are a view** over choices, candidates and rewards, so they cannot disagree with them.
+
+**Deviations.** `improvement_episodes` is a view, not a table, and has no `transfer` column (transfer is measured in
+M8). `learning_policies` has `kind`, `reward_id`, `restored_from` and `reason`, stores the full selector config, and
+uses `state_hash` as the state reference. `strategy_choices.rng_state` is `rng_seed`. `candidates` gains the measured
+`generation_cost_usd`; `VerifiedReward` gains `cost_usd`.
+
+**Consequences.** The learner reports its own generation cost, which enters the reward only through the small cost
+term; checking it against the spend ledger is left to the experiment manager (M8). The database cannot recompute a
+bandit state, so a wrong but well-formed checkpoint is found by `verify`, not refused on insert.

@@ -185,6 +185,8 @@ class VerifiedReward(Contract):
     comparison_ids: tuple[Identifier, ...] = Field(min_length=1)
     reward: UnitInterval
     components: RewardComponents
+    cost_usd: NonNegFloat
+    """Measured generation plus evaluation cost of all of the choice's candidates."""
     issuer: Literal["evaluation"] = "evaluation"
 
     @model_validator(mode="before")

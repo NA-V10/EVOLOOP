@@ -4,8 +4,8 @@ Research platform for **REPO: Recursive Experience-to-Policy Optimization**. It 
 learns *which improvement strategies work* (using a contextual bandit over verified outcomes) outperforms agents that
 use fixed reflection, experience learning, or non-adaptive evolution.
 
-Status: **Milestone 6** (grader, paired evaluation, promotion gate, rollback) awaiting review; Milestones 0 to 5
-are complete. Only a 40-run mechanics pilot has been run; no learning effect has been measured yet.
+Status: **Milestone 7** (REPO meta-learner: contextual bandit, versioned policies, verified rewards) awaiting review;
+Milestones 0 to 6 are complete. Only a 40-run mechanics pilot has been run; no learning effect has been measured yet.
 
 * Design documents: [docs/](docs/README.md)
 * Implementation plan and milestone status: [docs/implementation-plan.md](docs/implementation-plan.md)
@@ -92,4 +92,14 @@ configs/                  Harness v0, model configs, example B0-B4 experiment co
 benchmarks/evobench/      Public benchmark manifests (sealed material is never committed)
 schemas/                  Generated JSON Schemas (checked in CI)
 tests/                    unit / integration / safety
+```
+
+**Meta-policy** (M7, ADR-026; it learns only from rewards the evaluation plane issued):
+
+```bash
+uv run evoloop policy show --experiment <id>                     # the current policy; --version N for an older one
+uv run evoloop policy history --experiment <id>                  # initial, updates, rollbacks
+uv run evoloop policy episodes --experiment <id>                 # choices, their candidates and verified rewards
+uv run evoloop policy verify --experiment <id>                   # replay the chain, compare every state hash
+uv run evoloop policy rollback --experiment <id> --to-version N --reason "..."   # operator login
 ```

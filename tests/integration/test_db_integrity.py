@@ -33,6 +33,7 @@ from tests.db_samples import (
 )
 from tests.evaluation_support import GOOD, archive_candidate, evaluator
 from tests.pg_support import requires_postgres
+from tests.policy_support import populate_policy
 
 pytestmark = requires_postgres
 
@@ -72,6 +73,7 @@ async def populate(engine: AsyncEngine) -> tuple[str, str]:
     # one evaluated candidate fills the sealed evaluation tables and core.promotions
     candidate = await archive_candidate(engine, GOOD)
     await evaluator(engine, agent, experiment_id="exp-1").evaluate(candidate.candidate_id)
+    await populate_policy(engine, agent)
     artifacts = tracking_store()
     core = sample_trajectory(artifacts)
     await TrajectoryStore(engine).save(core, artifacts.records.values())

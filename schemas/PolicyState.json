@@ -1,0 +1,268 @@
+{
+  "$defs": {
+    "ArmState": {
+      "additionalProperties": false,
+      "description": "Ridge regression of one arm: ``precision`` = ridge I + sum x x^T, ``moment`` = sum r x.",
+      "properties": {
+        "moment": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Moment",
+          "type": "array"
+        },
+        "precision": {
+          "items": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "minItems": 1,
+          "title": "Precision",
+          "type": "array"
+        },
+        "updates": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Updates",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "precision",
+        "moment"
+      ],
+      "title": "ArmState",
+      "type": "object"
+    },
+    "FailureCategory": {
+      "enum": [
+        "planning",
+        "repo_understanding",
+        "context_retrieval",
+        "tool_selection",
+        "incorrect_modification",
+        "test_interpretation",
+        "recovery",
+        "inefficient_workflow",
+        "other"
+      ],
+      "title": "FailureCategory",
+      "type": "string"
+    },
+    "FeatureSpec": {
+      "additionalProperties": false,
+      "description": "How a learning context becomes numbers (methodology section 6.2). Frozen per experiment, inside the policy\nstate: fixed scales, not statistics of the data, so a feature means the same thing in every generation.",
+      "properties": {
+        "categories": {
+          "default": [
+            "planning",
+            "incorrect_modification",
+            "tool_selection",
+            "inefficient_workflow"
+          ],
+          "items": {
+            "$ref": "#/$defs/FailureCategory"
+          },
+          "title": "Categories",
+          "type": "array"
+        },
+        "cost_scale_usd": {
+          "default": 1.0,
+          "exclusiveMinimum": 0.0,
+          "title": "Cost Scale Usd",
+          "type": "number"
+        },
+        "files_scale": {
+          "default": 5.0,
+          "exclusiveMinimum": 0.0,
+          "title": "Files Scale",
+          "type": "number"
+        },
+        "generation_scale": {
+          "default": 20.0,
+          "exclusiveMinimum": 0.0,
+          "title": "Generation Scale",
+          "type": "number"
+        },
+        "knowledge_scale": {
+          "default": 20.0,
+          "exclusiveMinimum": 0.0,
+          "title": "Knowledge Scale",
+          "type": "number"
+        },
+        "name": {
+          "default": "repo-v1",
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Name",
+          "type": "string"
+        },
+        "prior_count": {
+          "default": 2.0,
+          "exclusiveMinimum": 0.0,
+          "title": "Prior Count",
+          "type": "number"
+        },
+        "steps_scale": {
+          "default": 40.0,
+          "exclusiveMinimum": 0.0,
+          "title": "Steps Scale",
+          "type": "number"
+        }
+      },
+      "title": "FeatureSpec",
+      "type": "object"
+    },
+    "SelectorAlgorithm": {
+      "enum": [
+        "uniform",
+        "lin_ts",
+        "lin_ucb",
+        "non_contextual_ts",
+        "fixed_arm"
+      ],
+      "title": "SelectorAlgorithm",
+      "type": "string"
+    },
+    "SelectorConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "algorithm": {
+          "$ref": "#/$defs/SelectorAlgorithm"
+        },
+        "arms": {
+          "default": [
+            "episodic_retrieval",
+            "semantic_consolidation",
+            "skill_extraction",
+            "planning_policy",
+            "tool_policy",
+            "workflow",
+            "retrieval_policy"
+          ],
+          "items": {
+            "$ref": "#/$defs/StrategyArm"
+          },
+          "title": "Arms",
+          "type": "array"
+        },
+        "feature_spec": {
+          "default": "repo-v1",
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+          "title": "Feature Spec",
+          "type": "string"
+        },
+        "fixed_arm": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StrategyArm"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "prior_variance": {
+          "default": 1.0,
+          "exclusiveMinimum": 0.0,
+          "title": "Prior Variance",
+          "type": "number"
+        },
+        "ridge": {
+          "default": 1.0,
+          "exclusiveMinimum": 0.0,
+          "title": "Ridge",
+          "type": "number"
+        },
+        "ucb_alpha": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ucb Alpha"
+        }
+      },
+      "required": [
+        "algorithm"
+      ],
+      "title": "SelectorConfig",
+      "type": "object"
+    },
+    "StrategyArm": {
+      "description": "REPO improvement strategies (methodology section 6.1).",
+      "enum": [
+        "episodic_retrieval",
+        "semantic_consolidation",
+        "skill_extraction",
+        "planning_policy",
+        "tool_policy",
+        "workflow",
+        "retrieval_policy"
+      ],
+      "title": "StrategyArm",
+      "type": "string"
+    }
+  },
+  "$id": "https://evoloop.local/schemas/PolicyState.json",
+  "additionalProperties": false,
+  "description": "Everything a policy version needs to choose and to learn. Its content hash is its identity: a checkpoint is\nthe canonical JSON of this contract, so restoring one is exact to the last bit.",
+  "properties": {
+    "applied_rewards": {
+      "default": [],
+      "items": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$",
+        "type": "string"
+      },
+      "title": "Applied Rewards",
+      "type": "array"
+    },
+    "arms": {
+      "additionalProperties": {
+        "$ref": "#/$defs/ArmState"
+      },
+      "propertyNames": {
+        "$ref": "#/$defs/StrategyArm"
+      },
+      "title": "Arms",
+      "type": "object"
+    },
+    "features": {
+      "$ref": "#/$defs/FeatureSpec"
+    },
+    "schema_version": {
+      "const": "policy-state/1",
+      "default": "policy-state/1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "seed": {
+      "title": "Seed",
+      "type": "integer"
+    },
+    "selector": {
+      "$ref": "#/$defs/SelectorConfig"
+    }
+  },
+  "required": [
+    "selector",
+    "features",
+    "seed",
+    "arms"
+  ],
+  "title": "PolicyState",
+  "type": "object"
+}

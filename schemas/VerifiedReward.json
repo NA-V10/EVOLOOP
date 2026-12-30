@@ -68,6 +68,11 @@
     "components": {
       "$ref": "#/$defs/RewardComponents"
     },
+    "cost_usd": {
+      "minimum": 0.0,
+      "title": "Cost Usd",
+      "type": "number"
+    },
     "issuer": {
       "const": "evaluation",
       "default": "evaluation",
@@ -93,7 +98,8 @@
     "choice_id",
     "comparison_ids",
     "reward",
-    "components"
+    "components",
+    "cost_usd"
   ],
   "title": "VerifiedReward",
   "type": "object"

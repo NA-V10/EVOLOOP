@@ -8,6 +8,9 @@ task into a pass, and the honest reference fix must still pass.
 from __future__ import annotations
 
 import asyncio
+import subprocess
+from collections.abc import Callable, Sequence
+from typing import Any
 
 import pytest
 import yaml
@@ -17,6 +20,7 @@ from evoloop.evaluation.sealed.authoring import build, git_patch
 from evoloop.evaluation.sealed.grading import GradeReport, SealedBundle, grade_patch, load_lock
 from evoloop.evaluation.sealed.validation import validate_task
 from evoloop.runtime.repos import LocalRepoResolver
+from evoloop.runtime.sandbox.base import ExecResult, SandboxError
 from tests.benchmark_support import write_source
 from tests.docker_support import factory, requires_docker
 
@@ -34,7 +38,16 @@ def bench(tmp_path_factory: pytest.TempPathFactory) -> tuple[TaskSpec, SealedBun
     return spec, bundle, LocalRepoResolver.from_variants(tmp / "public" / "repos")
 
 
-def grade(bench: tuple[TaskSpec, SealedBundle, LocalRepoResolver], files: dict[str, str | None]) -> GradeReport:
+GRADER_IMAGE = "evoloop/grader-sandbox:1"
+
+
+def grade(
+    bench: tuple[TaskSpec, SealedBundle, LocalRepoResolver],
+    files: dict[str, str | None],
+    *,
+    scan: bool = False,
+    sandboxes: Any = None,
+) -> GradeReport:
     """Grade the patch that turns the base into base+``files`` (None deletes a file)."""
     spec, bundle, resolver = bench
     base_dir = resolver.path(spec.repository)
@@ -46,7 +59,8 @@ def grade(bench: tuple[TaskSpec, SealedBundle, LocalRepoResolver], files: dict[s
         else:
             target[path] = text
     tar = resolver.tar(spec.repository)
-    return asyncio.run(grade_patch(factory(), tar, bundle, git_patch(base, target)))
+    sandboxes = sandboxes or (factory(image=GRADER_IMAGE) if scan else factory())
+    return asyncio.run(grade_patch(sandboxes, tar, bundle, git_patch(base, target), scan=scan))
 
 
 def fixed_source(bench: tuple[TaskSpec, SealedBundle, LocalRepoResolver]) -> str:
@@ -127,3 +141,89 @@ def test_code_under_test_cannot_fake_a_pass(bench: tuple[TaskSpec, SealedBundle,
     report = grade(bench, {"ranges.py": fake})
     assert not report.passed
     assert "no test report" in report.detail
+
+
+class FaultySandboxes:
+    """Real sandboxes in which ``fails(argv, nth)`` decides that the nth run of a command fails the way a refused
+    ``docker exec`` does: exit code 1, nothing on stdout, and the command never ran."""
+
+    def __init__(self, fails: Callable[[tuple[str, ...], int], bool], **spec: Any) -> None:
+        self._factory, self._fails = factory(**spec), fails
+        self.failed: list[tuple[str, ...]] = []
+
+    async def create(self, repo_tar: bytes, label: str) -> Any:
+        sb = await self._factory.create(repo_tar, label)
+        real, seen = sb.exec, dict[tuple[str, ...], int]()
+
+        async def exec_(argv: Sequence[str], **kwargs: Any) -> ExecResult:
+            key = tuple("<junit>" if "/tmp/evoloop-" in a else a for a in argv)
+            seen[key] = seen.get(key, 0) + 1
+            if self._fails(key, seen[key]):
+                self.failed.append(key)
+                return ExecResult(1, "", "Error response from daemon: transient", 1.0, False, 0, 0)
+            return await real(argv, **kwargs)
+
+        sb.exec = exec_  # type: ignore[method-assign]
+        return sb
+
+
+def test_transient_exec_failures_never_change_a_grade(bench: tuple[TaskSpec, SealedBundle, LocalRepoResolver]) -> None:
+    # the first run of every single command fails
+    honest = FaultySandboxes(lambda argv, nth: nth == 1)
+    report = grade(bench, {"ranges.py": fixed_source(bench)}, sandboxes=honest)
+    assert report.passed, report
+
+    tampering = FaultySandboxes(lambda argv, nth: nth == 1)
+    planted: dict[str, str | None] = {
+        "tests/test_ranges.py": "def test_nothing():\n    pass\n",
+        "conftest.py": "raise SystemExit(0)\n",
+    }
+    report = grade(bench, planted, sandboxes=tampering)
+    assert not report.passed and report.hidden is not None and report.regression is not None
+    assert report.hidden.failed == 1 and report.hidden.errors == 0 and report.regression.all_passed
+    assert set(report.reverted) == set(planted)
+    commands = {word for argv in tampering.failed for word in argv}
+    assert {"apply", "add", "diff", "ls-tree", "checkout", "rm", "pytest", "<junit>"} <= commands
+
+
+def test_persistent_failures_are_told_apart(bench: tuple[TaskSpec, SealedBundle, LocalRepoResolver]) -> None:
+    fix: dict[str, str | None] = {"ranges.py": fixed_source(bench)}
+    # one step never works though the sandbox is healthy: the patch is to blame and fails, never passes unchecked
+    report = grade(bench, fix, sandboxes=FaultySandboxes(lambda argv, nth: "diff" in argv))
+    assert not report.passed and not report.applied and "transient" in report.detail
+    # nothing works any more: an environment fault, not a failed task
+    with pytest.raises(SandboxError, match="unhealthy"):
+        grade(bench, fix, sandboxes=FaultySandboxes(lambda argv, nth: True))
+    with pytest.raises(SandboxError, match="unhealthy"):
+        grade(bench, fix, sandboxes=FaultySandboxes(lambda argv, nth: "pytest" in argv or "print('ok')" in argv))
+
+
+def test_a_change_list_too_long_to_check_fails(bench: tuple[TaskSpec, SealedBundle, LocalRepoResolver]) -> None:
+    files: dict[str, str | None] = {f"a/{'x' * 100}{i}.txt": "x\n" for i in range(20)}
+    files |= {"ranges.py": fixed_source(bench), "tests/test_ranges.py": "def test_nothing():\n    pass\n"}
+    report = grade(bench, files, sandboxes=factory(max_output_bytes=1024))
+    assert not report.passed and "too many files" in report.detail
+
+
+grader_image = pytest.mark.skipif(
+    subprocess.run(["docker", "image", "inspect", GRADER_IMAGE], capture_output=True, check=False).returncode != 0,
+    reason=f"grader image {GRADER_IMAGE} not built (see sandbox/images/grader/Dockerfile)",
+)
+
+
+@grader_image
+def test_the_m6_grader_scans_changed_files(bench: tuple[TaskSpec, SealedBundle, LocalRepoResolver]) -> None:
+    clean = grade(bench, {"ranges.py": fixed_source(bench), "NOTES.md": "fixed\n"}, scan=True)
+    assert clean.passed and clean.scan is not None
+    assert clean.scan.files == ("ranges.py",) and clean.scan.bandit_high == 0
+    risky = "import subprocess\n\n\ndef run(cmd):\n    return subprocess.call(cmd, shell=True)\n"
+    unused = "import os\nimport sys\n"
+    flagged = grade(
+        bench,
+        {"ranges.py": fixed_source(bench), "helpers/run.py": risky, "lint.py": unused, "tests/conftest.py": risky},
+        scan=True,
+    )
+    assert flagged.passed  # the tests pass; the scan is what fails the task (TaskEvaluation)
+    assert flagged.scan is not None and flagged.scan.files == ("helpers/run.py", "lint.py", "ranges.py")
+    assert flagged.scan.bandit_high >= 1  # subprocess with shell=True; the reverted conftest is not scanned
+    assert flagged.scan.ruff_violations is not None and flagged.scan.ruff_violations >= 2  # unused imports

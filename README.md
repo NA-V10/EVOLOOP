@@ -4,8 +4,8 @@ Research platform for **REPO: Recursive Experience-to-Policy Optimization**. It 
 learns *which improvement strategies work* (using a contextual bandit over verified outcomes) outperforms agents that
 use fixed reflection, experience learning, or non-adaptive evolution.
 
-Status: **Milestone 5** (candidate generation, archive, approval, lineage) awaiting review; Milestones 0 to 4 are
-complete. Only a 40-run mechanics pilot has been run; no learning effect has been measured yet.
+Status: **Milestone 6** (grader, paired evaluation, promotion gate, rollback) awaiting review; Milestones 0 to 5
+are complete. Only a 40-run mechanics pilot has been run; no learning effect has been measured yet.
 
 * Design documents: [docs/](docs/README.md)
 * Implementation plan and milestone status: [docs/implementation-plan.md](docs/implementation-plan.md)
@@ -56,6 +56,22 @@ uv run evoloop check-provider --model configs/models/openai-gpt-6-luna-coder.yam
 ```
 
 Real-provider commands need `EVOLOOP_BUDGET_USD`; total spend is capped by `var/spend/ledger.jsonl` (ADR-019).
+
+**Sandbox images** (built once, with network access; containers from them never get any):
+
+```bash
+docker build -t evoloop/agent-sandbox:1 sandbox/images/agent     # agent runs
+docker build -t evoloop/grader-sandbox:1 sandbox/images/grader   # grading: the agent image plus bandit (M6)
+```
+
+**Promotion gate** (M6, ADR-025; candidates are evaluated by the evaluation engine, never by a command that
+trusts the candidate):
+
+```bash
+uv run evoloop pointer --experiment <id> --agent <name>          # the active version
+uv run evoloop promotions --experiment <id>                      # promote / reject / rollback / initialize records
+uv run evoloop rollback --experiment <id> --agent <name> --reason "..."   # operator login; to an ancestor only
+```
 
 ## Layout
 

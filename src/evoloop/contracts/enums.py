@@ -175,6 +175,16 @@ class Decision(StrEnum):
     """Screen passed; proceed to confirm stage."""
 
 
+class PromotionKind(StrEnum):
+    """A promotion-gate record (ADR-025). Only ``promote``, ``rollback`` and ``initialize`` move an active pointer."""
+
+    PROMOTE = "promote"
+    REJECT = "reject"
+    ROLLBACK = "rollback"
+    INITIALIZE = "initialize"
+    """The first pointer of an (experiment, agent): the initial version, before any candidate."""
+
+
 class Baseline(StrEnum):
     B0 = "B0"
     B1 = "B1"

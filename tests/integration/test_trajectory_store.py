@@ -9,7 +9,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from evoloop.contracts.enums import RunOutcome, RunPurpose
+from evoloop.contracts.enums import PromotionKind, RunOutcome, RunPurpose
 from evoloop.contracts.protocols import AgentRegistry
 from evoloop.db.engine import make_engine
 from evoloop.db.settings import DbSettings
@@ -158,15 +158,23 @@ def test_registry_versions_lineage_pointers_and_rollback(pg_db: DbSettings) -> N
 
         agent = await reg.ensure_agent("b4-arm")
         assert await reg.ensure_agent("b4-arm") == agent
-        await reg.set_active("exp-1", agent, root)
-        await reg.set_active("exp-1", agent, child)
-        assert await reg.active("exp-1", agent) == child
-        assert await reg.rollback("exp-1", agent) == root
+        start = await reg.initialize("exp-1", agent, child, "start from the child")
+        assert start.kind is PromotionKind.INITIALIZE and await reg.active("exp-1", agent) == child
+        with pytest.raises(RegistryError, match="not an ancestor"):
+            await reg.rollback("exp-1", agent, "sideways", to_version_hash=child_bundle().content_hash())
+        back = await reg.rollback("exp-1", agent, "back to the root")
+        assert (back.from_version_hash, back.to_version_hash) == (child, root)
         assert await reg.active("exp-1", agent) == root
         with pytest.raises(RegistryError, match="no parent"):
-            await reg.rollback("exp-1", agent)
+            await reg.rollback("exp-1", agent, "again")
+        assert [p.kind for p in await reg.promotions("exp-1")] == [PromotionKind.INITIALIZE, PromotionKind.ROLLBACK]
         async with engine.connect() as conn:
             actions = (await conn.execute(text("SELECT action FROM audit.audit_log ORDER BY id"))).scalars().all()
-        assert actions == ["active_pointer.insert", "active_pointer.update", "active_pointer.update"]
+        assert actions == [
+            "promotion.initialize",
+            "active_pointer.insert",
+            "promotion.rollback",
+            "active_pointer.update",
+        ]
 
     run(pg_db, body)

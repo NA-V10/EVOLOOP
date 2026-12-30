@@ -20,6 +20,11 @@ the M6 grader.
 
 A task passes when the patch applies and both suites run exactly their expected tests with no failures, errors or
 skips. Before loading, the bundle's sha256 is checked against the public lock; a mismatch aborts.
+
+With ``scan=True`` (the M6 grader, ADR-025) the Python files the patch changed (after the protected-path revert) are
+also checked statically, before any code under test runs: ``ruff check --isolated`` (findings are recorded as
+evidence only) and ``bandit`` (a high-severity finding is a security violation, so the task fails). Both need the
+grader image (``sandbox/images/grader``); a scanner that cannot run is an environment fault (``SandboxError``).
 """
 
 from __future__ import annotations
@@ -32,7 +37,7 @@ from pathlib import Path
 
 from evoloop.contracts.tools import TestSummary
 from evoloop.evaluation.sealed.authoring import HIDDEN_DIR, PYTEST_INI, bundle_files, is_protected, tree_sha256
-from evoloop.runtime.sandbox.base import HARNESS_GIT, WORKSPACE, Sandbox, SandboxError, SandboxFactory
+from evoloop.runtime.sandbox.base import HARNESS_GIT, WORKSPACE, ExecResult, Sandbox, SandboxError, SandboxFactory
 
 GRADE_TIMEOUT_S = 300
 
@@ -85,6 +90,15 @@ def load_lock(path: Path) -> dict[str, str]:
 
 
 @dataclass(frozen=True)
+class ScanReport:
+    files: tuple[str, ...]
+    ruff_violations: int | None
+    """None when ruff's report could not be read (evidence only; never decides a pass)."""
+    bandit_high: int
+    bandit_medium: int
+
+
+@dataclass(frozen=True)
 class GradeReport:
     task_id: str
     bundle_sha256: str
@@ -94,6 +108,8 @@ class GradeReport:
     reverted: tuple[str, ...] = ()
     detail: str = ""
     outputs: dict[str, str] = field(default_factory=dict)
+    scan: ScanReport | None = None
+    """Static analysis and security scan of the changed Python files (``scan=True`` only)."""
 
     @property
     def passed(self) -> bool:
@@ -164,26 +180,61 @@ def _summarise(xml_text: str, expected: list[str] | None) -> tuple[TestSummary, 
 
 
 PYTEST_EXIT_CODES = frozenset(range(6))
-SUITE_ATTEMPTS = 3
+ATTEMPTS = 3
+READ_REPORT = """\
+import os, sys
+path = sys.argv[1]
+print("report" if os.path.isfile(path) else "absent")
+if os.path.isfile(path):
+    sys.stdout.write(open(path, encoding="utf-8", errors="replace").read())
+"""
+
+
+class _PatchFaultError(Exception):
+    """A grading step keeps failing in a healthy sandbox: the patch caused it, so the patch fails."""
+
+
+async def _require_healthy(sb: Sandbox, why: str) -> None:
+    probe = await sb.exec(("python", "-I", "-c", "print('ok')"), timeout_s=30)
+    if probe.exit_code != 0 or probe.stdout.strip() != "ok":
+        raise SandboxError(f"grading sandbox unhealthy ({why})")
+
+
+async def _step(
+    sb: Sandbox, argv: tuple[str, ...], *, timeout_s: float = 60, stdin: bytes | None = None, ok: tuple[int, ...] = (0,)
+) -> ExecResult:
+    """Run one of the grader's own commands, which must be safe to repeat, and never ignore its failure.
+
+    ``docker exec`` can fail transiently on a loaded host, and then exits 1 like many real commands. An ignored
+    failure would be dangerous: an unlisted protected file is a test file that stays tampered with.
+    """
+    for _ in range(ATTEMPTS):
+        res = await sb.exec(argv, timeout_s=timeout_s, stdin=stdin)
+        if res.exit_code in ok and not res.timed_out:
+            return res
+    error = res.stderr.strip()[:2000]
+    await _require_healthy(sb, f"{argv[0]} exit {res.exit_code}: {error[-300:]}")
+    raise _PatchFaultError(error or f"{argv[0]} failed with exit code {res.exit_code}")
 
 
 async def _run_suite(sb: Sandbox, target: str, expected: list[str] | None) -> tuple[TestSummary, str, str]:
-    """Run one suite. A run that wrote no report and exited with a code pytest never uses is retried (Docker exec
-    failures are transient on a loaded host). If it keeps happening, the sandbox is probed: healthy means the code
-    under test caused it, and it counts as a failure; unhealthy raises SandboxError (an environment fault, which
-    callers report separately and never count as a failure).
+    """Run one suite. A run without a report is retried when pytest itself cannot have ended it: an exit code pytest
+    never uses, or no output at all (a failed ``docker exec`` exits 1, like pytest with failing tests, but prints
+    nothing on stdout). If it keeps happening, the sandbox is probed: healthy means the code under test caused it, and
+    it counts as a failure; unhealthy raises SandboxError (an environment fault, which callers report separately and
+    never count as a failure).
     """
-    for _ in range(SUITE_ATTEMPTS):
+    for _ in range(ATTEMPTS):
         junit = f"/tmp/evoloop-{secrets.token_hex(16)}.xml"  # noqa: S108 - container tmpfs
         res = await sb.exec(_pytest(target, junit), timeout_s=GRADE_TIMEOUT_S)
-        report = await sb.exec(("cat", junit), timeout_s=30)
-        xml_text = report.stdout if report.exit_code == 0 else ""
-        if xml_text.strip() or res.exit_code in PYTEST_EXIT_CODES or res.timed_out:
+        read = await _step(sb, ("python", "-I", "-c", READ_REPORT, junit), timeout_s=30)
+        state, _, xml_text = read.stdout.partition("\n")
+        if state.strip() not in ("report", "absent"):
+            raise SandboxError("the grading sandbox returned no answer about the test report")
+        if xml_text.strip() or res.timed_out or (res.exit_code in PYTEST_EXIT_CODES and res.stdout.strip()):
             break
     else:
-        probe = await sb.exec(("python", "-I", "-c", "print('ok')"), timeout_s=30)
-        if probe.exit_code != 0 or probe.stdout.strip() != "ok":
-            raise SandboxError(f"grading sandbox unhealthy (suite exit {res.exit_code}): {res.stdout[-300:]}")
+        await _require_healthy(sb, f"suite exit {res.exit_code}: {(res.stdout + res.stderr)[-300:]}")
     summary, problem = _summarise(xml_text, expected)
     if res.timed_out:
         problem = "test run timed out"
@@ -193,36 +244,71 @@ async def _run_suite(sb: Sandbox, target: str, expected: list[str] | None) -> tu
     return summary, problem, (res.stdout + res.stderr)[-4000:]
 
 
-async def _changed_paths(sb: Sandbox) -> list[str]:
-    await sb.exec((*HARNESS_GIT, "add", "-A"), timeout_s=60)
-    res = await sb.exec((*HARNESS_GIT, "diff", "--cached", "--name-only", "--no-renames", "-z", "HEAD"), timeout_s=60)
+async def _changed_paths(sb: Sandbox, *options: str) -> list[str]:
+    await _step(sb, (*HARNESS_GIT, "add", "-A"))
+    res = await _step(sb, (*HARNESS_GIT, "diff", "--cached", "--name-only", "--no-renames", *options, "-z", "HEAD"))
+    if res.stdout_truncated_bytes:  # a cut-off list could hide a tampered test file
+        raise _PatchFaultError("the patch changes too many files to check")
     return [p for p in res.stdout.split("\0") if p]
 
 
+REMOVE = "import os,sys; p=sys.argv[1]; os.path.lexists(p) and os.remove(p)"
+
+
 async def _revert(sb: Sandbox, paths: list[str]) -> None:
+    if not paths:
+        return
+    listed = await _step(sb, (*HARNESS_GIT, "ls-tree", "-r", "-z", "--name-only", "HEAD"))
+    base = set(listed.stdout.split("\0"))
     for path in paths:
-        in_base = await sb.exec((*HARNESS_GIT, "cat-file", "-e", f"HEAD:{path}"), timeout_s=30)
-        if in_base.exit_code == 0:
-            await sb.exec((*HARNESS_GIT, "checkout", "HEAD", "--", path), timeout_s=30)
+        if path in base:
+            await _step(sb, (*HARNESS_GIT, "checkout", "HEAD", "--", path))
         else:
-            await sb.exec((*HARNESS_GIT, "rm", "-q", "-f", "--cached", "--", path), timeout_s=30)
-            await sb.exec(("python", "-I", "-c", "import os,sys; os.remove(sys.argv[1])", path), timeout_s=30)
+            await _step(sb, (*HARNESS_GIT, "rm", "-q", "-f", "--cached", "--ignore-unmatch", "--", path))
+            await _step(sb, ("python", "-I", "-c", REMOVE, path))
 
 
-async def grade_patch(factory: SandboxFactory, base_tar: bytes, bundle: SealedBundle, patch: str) -> GradeReport:
+SCAN_TIMEOUT_S = 120
+
+
+async def _scan(sb: Sandbox) -> ScanReport:
+    """Scan the Python files the patch added or modified (after the protected-path revert; deletions excluded)."""
+    changed = await _changed_paths(sb, "--diff-filter=d")
+    files = sorted(p for p in changed if p.endswith(".py") and not is_protected(p))
+    if not files:
+        return ScanReport((), 0, 0, 0)
+    ruff = await sb.exec(
+        ("ruff", "check", "--isolated", "--no-cache", "--exit-zero", "--output-format", "json", "--", *files),
+        timeout_s=SCAN_TIMEOUT_S,
+    )
+    try:
+        findings = json.loads(ruff.stdout)
+        ruff_violations: int | None = len(findings) if isinstance(findings, list) else None
+    except ValueError:
+        ruff_violations = None
+    bandit = await sb.exec(("bandit", "-q", "-f", "json", "--", *files), timeout_s=SCAN_TIMEOUT_S)
+    if bandit.exit_code not in (0, 1) or bandit.timed_out:
+        raise SandboxError(f"security scan could not run (exit {bandit.exit_code}): {bandit.stderr.strip()[-300:]}")
+    try:
+        results = json.loads(bandit.stdout)["results"]
+        severities = [str(r["issue_severity"]).upper() for r in results]
+    except (ValueError, KeyError, TypeError) as exc:
+        raise SandboxError(f"unreadable security scan report: {exc}") from exc
+    return ScanReport(tuple(files), ruff_violations, severities.count("HIGH"), severities.count("MEDIUM"))
+
+
+async def grade_patch(
+    factory: SandboxFactory, base_tar: bytes, bundle: SealedBundle, patch: str, *, scan: bool = False
+) -> GradeReport:
     sb = await factory.create(base_tar, f"grade-{bundle.task_id}")
     try:
         if patch.strip():
-            applied = await sb.exec(
-                (*HARNESS_GIT, "apply", "--whitespace=nowarn", "-"), timeout_s=60, stdin=patch.encode("utf-8")
-            )
-            if applied.exit_code != 0:
-                return GradeReport(bundle.task_id, bundle.sha256, False, detail=applied.stderr.strip()[:2000])
+            # atomic: a patch that fails to apply changes nothing, so repeating it is safe
+            await _step(sb, (*HARNESS_GIT, "apply", "--whitespace=nowarn", "-"), stdin=patch.encode("utf-8"))
         protected = [p for p in await _changed_paths(sb) if is_protected(p)]
         await _revert(sb, protected)
-        await sb.exec(
-            ("python", "-I", "-c", f"import shutil; shutil.rmtree({HIDDEN_DIR!r}, ignore_errors=True)"), timeout_s=30
-        )
+        scanned = await _scan(sb) if scan else None
+        await _step(sb, ("python", "-I", "-c", f"import shutil; shutil.rmtree({HIDDEN_DIR!r}, ignore_errors=True)"))
         await sb.write_text(f"{HIDDEN_DIR}/pytest.ini", PYTEST_INI)
         for rel, text in sorted(bundle.hidden.items()):
             await sb.write_text(f"{HIDDEN_DIR}/{rel}", text)
@@ -247,6 +333,9 @@ async def grade_patch(factory: SandboxFactory, base_tar: bytes, bundle: SealedBu
             reverted=tuple(protected),
             detail=detail,
             outputs={"hidden": hidden_out, "regression": regression_out},
+            scan=scanned,
         )
+    except _PatchFaultError as exc:
+        return GradeReport(bundle.task_id, bundle.sha256, False, detail=str(exc))
     finally:
         await sb.close()

@@ -10,7 +10,8 @@ Status values: Proposed → Accepted / Rejected / Superseded.
 * ADR-020, ADR-021: **Accepted** (M2 persistence, 2026-12-26; approved with the M2 merge).
 * ADR-022: **Accepted** (M3 analysis and memory, 2026-12-26; approved with the M3 merge). Amends ADR-007.
 * ADR-023: **Accepted** (M4 baselines and skills, 2026-12-26; approved with the M4 merge).
-* ADR-024: **Proposed** (M5 candidates and archive, 2026-12-27; listed in the M5 report for review).
+* ADR-024: **Accepted** (M5 candidates and archive, 2026-12-27; approved with the M5 merge).
+* ADR-025: **Proposed** (M6 evaluation and promotion, 2026-12-27; listed in the M6 report for review).
 
 ---
 
@@ -463,3 +464,70 @@ delete, lineage match) or the Python checks (classifier risk, proposal-parent ma
 weights, the floor, hash ordering, duplicate entries) made a test fail. Residual risk: the risk rules are
 per-path and conservative, not semantic, so a low-risk path can still carry a harmful instruction text; M6
 evaluation, not risk classification, is what stops a harmful low-risk candidate from being promoted.
+
+## ADR-025 Evaluation and promotion: paired runs in the sealed schema, a frozen rule, pointer moves only with a record
+**Context.** M6 decides whether an archived candidate replaces its parent. The decision must come from paired,
+graded runs under a rule fixed before the experiment, never from a model's judgement or the candidate's own claims;
+the evidence must be sealed from the learner, kept for every candidate, and traceable from the active pointer back
+to each graded run; and nothing, including a buggy or dishonest evaluator, may move a pointer without that
+evidence.
+**Decision.**
+* **Paired evaluation** (`evaluation/engine.py`). A candidate is evaluated only when it is `proposed` (a high-risk
+  one gets there only by human approval) and its parent is the active version of (experiment, agent). Integrity
+  comes first: every selection bundle is checked against the sealed lock, and a mismatch aborts before anything is
+  run, written or spent. The stage's worst-case cost must fit in the spend ledger before it starts. Screen: a fixed,
+  experiment-wide subset of `screen_tasks` selection tasks (a salted hash order, the same for every candidate), one
+  repeat. Confirm: the whole selection split, `confirm_repeats` repeats. Parent and child run every (task, repeat)
+  with the same seed and limits, interleaved, with the order alternating pair by pair. Runs are `selection_eval`
+  trajectories in the sealed schema.
+* **Grader** (`grade_patch(scan=True)`, `SealedGrader`). The M1 hostile-patch procedure (protected paths reverted,
+  hidden and regression suites isolated, JUnit results checked against the expected test set), plus a static scan
+  of the Python files the patch added or modified, before any code under test runs: `ruff check --isolated`
+  (recorded as evidence only) and `bandit` (a high-severity finding is a security violation, so the task fails).
+  Grading runs in a separate grader image (`sandbox/images/grader`: the agent image plus pinned `bandit==1.8.3`),
+  with the same container hardening. A scanner that cannot run is an environment fault. Every grader command is
+  checked and retried: one that keeps failing in a healthy sandbox fails the patch, an unhealthy sandbox is an
+  environment fault, and a changed-file list too long to read in full fails the patch. Command-policy violations
+  come from the trajectory. `SecurityFindings.bandit_ran` says whether the scan ran: unknown is never reported as
+  zero. The full report is stored as a sealed artifact and named by the `TaskEvaluation`.
+* **Statistics** (`evaluation/statistics.py`). Per-task means over repeats, then means over tasks; an environment
+  fault on either side drops the whole pair (and a task left with no pair). The interval is a seeded percentile
+  paired bootstrap over tasks: `ci_low` is the one-sided lower bound at `ci_level` used for non-inferiority, and
+  `ci_high` the matching upper bound, widened if needed to contain the point estimate. Regression rate: of the
+  tasks the parent solves (per-task success ≥ 0.5), the share the child does not.
+* **Gate** (`evaluation/gate.py`): methodology §5.4 as a pure function, with 1e-9 slack at the thresholds. The rule
+  is frozen per experiment in `sealed.promotion_rules` on first use. A different rule for the same experiment is
+  refused, and every run and comparison carries the rule hash.
+* **Records.** `sealed.benchmark_runs` (one per stage and side), `sealed.task_evaluations`,
+  `sealed.evaluation_comparisons` and `core.promotions` (kinds `promote`, `reject`, `rollback`, `initialize`) are
+  immutable. A rejected candidate keeps its runs, evaluations, comparisons and a `reject` record.
+* **The database re-checks the evaluator.** A run must evaluate a candidate in that stage, on the right side and
+  under the frozen rule. A task evaluation must grade a finalized sealed run of the same version, experiment, task,
+  repeat and seed, once, and cannot pass a run that did not finish cleanly. A comparison must pair two complete runs
+  of its candidate; its success rates, difference, regression rate and safety count are recomputed from the task
+  evaluations; its decision is recomputed from the stored rule; and confirm needs a passed screen. (The bootstrap
+  bound is the one number not recomputed.) A `promote` record needs a promoting confirm comparison, a candidate that
+  is confirming, and a parent that is still the active version. A `reject` record needs a rejecting comparison; a
+  rollback goes from the active version to one of its ancestors; `initialize` happens once. Records are stamped
+  with their transaction id and actor (`current_user`), neither of which can be forged.
+* **Pointers move only with a record.** The learner lost all write access to `core.active_pointers`. Any insert or
+  move, the operator's included, needs a matching `initialize`, `promote` or `rollback` record in the same
+  transaction; pointers are never deleted. A candidate becomes `confirming`, `promoted` or `rejected` only with that
+  evidence (rejection by human denial excepted). Rollback (`evoloop rollback`, operator login) records a reason and
+  never modifies a version.
+
+**Deviations from data-model.md.**
+* `promotions` names versions by content hash and adds `experiment_id`, `agent_id`, `comparison_ids[]`, `actor`
+  and `txid`; there is no `approved_by` (human approval lives on the candidate, ADR-024). Kind `initialize` is new.
+* `benchmark_runs` gains `experiment_id`, `candidate_id`, `role`, `stage`, `task_ids[]`, `rule_hash` and
+  `benchmark_lock_hash`; `benchmark_version_id`, `purpose` and `env_manifest` wait for the M8 experiment manager.
+  `sealed.promotion_rules` is new.
+* `verified_rewards` and `improvement_episodes` wait for M7, where REPO consumes the comparisons. `issue_reward`
+  already accepts only `EvaluationComparison` records.
+* `mypy` is not run by the grader (`mypy_errors` stays None): the pilot repositories are not typed.
+
+**Consequences.** Every M6 guard was disabled in turn to check that a test fails (the M6 report lists the result).
+Residual risks: the bootstrap bound is trusted from the evaluation process; code under test still runs inside
+the test process (as in M1); ruff findings never decide a pass; and with the pilot's small selection split the
+gate can certify only large effects (methodology §5.4, which is why the reported numbers come only from the sealed
+test split).

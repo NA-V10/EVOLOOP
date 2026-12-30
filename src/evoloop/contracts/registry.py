@@ -59,6 +59,7 @@ SCHEMA_TARGETS: dict[str, Any] = {
     "TaskEvaluation": evaluation.TaskEvaluation,
     "EvaluationComparison": evaluation.EvaluationComparison,
     "VerifiedReward": evaluation.VerifiedReward,
+    "Promotion": evaluation.Promotion,
     "ExperimentConfig": experiment.ExperimentConfig,
     "MetricsSnapshot": metrics.MetricsSnapshot,
 }

@@ -9,14 +9,17 @@ from typing import Any
 
 import httpx
 import pytest
+import yaml
 
 from evoloop.contracts.enums import Workload
 from evoloop.contracts.model import ChatMessage, ChatRequest, ModelConfig, Pricing, ToolCallRequest, ToolSchema
 from evoloop.contracts.protocols import ModelProvider
+from evoloop.contracts.tools import TOOL_NAMES
 from evoloop.runtime.providers.errors import ProviderError
 from evoloop.runtime.providers.fake import FakeProvider, FakeRule, FakeScript
-from evoloop.runtime.providers.openai_compat import OpenAICompatibleProvider
+from evoloop.runtime.providers.openai_compat import OpenAICompatibleProvider, build_payload, strict_parameters
 from evoloop.runtime.providers.replay import RecordingProvider, ReplayMissError, ReplayProvider
+from evoloop.runtime.tools import tool_schemas
 from tests.factories import coder_model
 
 CFG = ModelConfig(
@@ -209,8 +212,6 @@ def test_sequential_replay_tolerates_divergent_inputs(tmp_path: Path) -> None:
 
 
 def test_openai_host_uses_max_completion_tokens_and_optional_temperature() -> None:
-    from evoloop.runtime.providers.openai_compat import build_payload
-
     official = CFG.model_copy(update={"base_url": "https://api.openai.com/v1", "temperature": None})
     payload = build_payload(official, request(official))
     assert payload["max_completion_tokens"] == 512 and "max_tokens" not in payload
@@ -228,3 +229,80 @@ def test_luna_config_loads() -> None:
     assert cfg.model_id == "gpt-6-luna" and cfg.base_url == "https://api.openai.com/v1"
     assert cfg.pricing.usd_per_mtok_prompt > 0 and cfg.pricing.usd_per_mtok_completion > 0
     assert cfg.reasoning_effort == "none"
+
+
+# ---- strict tool schemas (ADR-031) ----------------------------------------------------------------------------------
+STRICT = CFG.model_copy(update={"strict_tools": True})
+
+
+def agent_request(cfg: ModelConfig) -> ChatRequest:
+    return request(cfg).model_copy(update={"tools": tool_schemas(TOOL_NAMES, {})})
+
+
+def test_strict_tools_are_sent_only_when_configured() -> None:
+    plain = build_payload(CFG, agent_request(CFG))["tools"]
+    assert all("strict" not in t["function"] for t in plain)
+    sent = {t["function"]["name"]: t["function"] for t in build_payload(STRICT, agent_request(STRICT))["tools"]}
+    assert set(sent) == set(TOOL_NAMES)
+    # skill inputs have free-form keys, which strict mode cannot express: that one tool stays as it was
+    assert {name for name, f in sent.items() if not f.get("strict")} == {"invoke_skill"}
+    for name, f in sent.items():
+        assert next(iter(f["parameters"]["properties"])) == "rationale"
+        if name != "invoke_skill":
+            assert f["parameters"]["required"] == list(f["parameters"]["properties"])
+            assert f["parameters"]["additionalProperties"] is False
+    read = sent["read_file"]["parameters"]["properties"]
+    assert read["path"]["type"] == "string" and read["end_line"]["type"] == ["integer", "null"]
+
+
+@pytest.mark.parametrize(
+    "parameters",
+    [
+        {"type": "object"},
+        {"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]},  # not closed
+        {"type": "object", "properties": {"a": {"type": "array"}}, "additionalProperties": False},  # untyped items
+        {
+            "type": "object",
+            "properties": {"a": {"type": "string", "enum": ["x"]}},  # an optional enum
+            "additionalProperties": False,
+        },
+        {
+            "type": "object",
+            "properties": {
+                "a": {"type": "object", "properties": {"b": {"type": "string"}}, "additionalProperties": False}
+            },
+            "additionalProperties": False,
+        },  # a nested optional key
+    ],
+)
+def test_schemas_without_a_strict_form(parameters: dict[str, Any]) -> None:
+    assert strict_parameters(parameters) is None
+
+
+def test_strict_null_means_not_given_only_for_optional_arguments() -> None:
+    raw = body()
+    call = raw["choices"][0]["message"]["tool_calls"][0]["function"]
+    call["name"] = "read_file"
+    call["arguments"] = '{"rationale": null, "path": "a.py", "start_line": null, "end_line": 4}'
+
+    def complete(cfg: ModelConfig) -> dict[str, Any] | None:
+        client = httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(200, json=raw)))
+        resp = asyncio.run(OpenAICompatibleProvider(cfg, KEY, client=client).complete(agent_request(cfg)))
+        return resp.tool_calls[0].arguments
+
+    assert complete(STRICT) == {"rationale": None, "path": "a.py", "end_line": 4}  # still refused by the runtime
+    assert complete(CFG) == {"rationale": None, "path": "a.py", "start_line": None, "end_line": 4}
+
+
+def test_strict_tools_changes_the_hash_only_when_on() -> None:
+    root = Path(__file__).parents[3] / "configs" / "models"
+
+    def load(name: str) -> ModelConfig:
+        return ModelConfig.model_validate(yaml.safe_load((root / name).read_text(encoding="utf-8")))
+
+    old, strict = load("openai-gpt-6-luna-coder.yaml"), load("openai-gpt-6-luna-coder-strict.yaml")
+    # recorded runs and configs/experiments/pilot refer to this hash
+    assert old.content_hash() == "sha256:c4aa19e22acd9de41f3317eb2d29efa6673e42b9c5e2d3f782bfcaaa55e8026a"
+    assert strict.content_hash() != old.content_hash()
+    assert strict.model_copy(update={"strict_tools": False}) == old
+    assert ModelConfig.model_validate_json(strict.canonical_json()) == strict

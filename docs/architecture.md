@@ -230,9 +230,11 @@ state is versioned independently (`LearningPolicy`), checkpointed after every up
 * **Experiment manager**: validates fairness invariants (methodology §3.2) before any run. It records the environment
   manifest (code commit, `uv.lock` hash, image digests, model IDs as returned by the provider, pricing version,
   benchmark manifest hash) and exports JSONL bundles.
-* **API**: FastAPI with Pydantic schemas, cursor pagination, filter params, RFC 7807 errors, single-user token auth for
-  the dashboard, and SSE for live runs.
-* **Dashboard**: Next.js plus TypeScript plus Tailwind. Views are listed in the spec. Every view has a real empty state
+* **API** (`evoloop.api`, ADR-029): FastAPI with Pydantic schemas, cursor pagination, filter params, RFC 7807 errors,
+  a single-user token, loopback only, and SSE for live runs. It reads with a read-only connection, withholds test results
+  of unfinished studies, never serves hidden-test output, and can write one thing: an approval decision.
+* **Dashboard** (`dashboard/`): Next.js plus TypeScript plus Tailwind. Views: evolution, lineage, experience, memory,
+  learning lab, experiments, execution and approvals. Every view has a real empty state
   and no seeded or fake metrics.
 
 ## 5. One learning generation (B4)

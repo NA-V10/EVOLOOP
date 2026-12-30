@@ -4,7 +4,14 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Literal, Self
 
-from pydantic import Field, JsonValue, StringConstraints, model_validator
+from pydantic import (
+    Field,
+    JsonValue,
+    SerializerFunctionWrapHandler,
+    StringConstraints,
+    model_serializer,
+    model_validator,
+)
 
 from evoloop.contracts.base import Contract
 from evoloop.contracts.enums import Workload
@@ -33,7 +40,17 @@ class ModelConfig(Contract):
     top_p: Annotated[float, Field(gt=0.0, le=1.0)] | None = None
     max_output_tokens: PosInt = 4096
     seed: int | None = None
+    strict_tools: bool = False
+    """Ask the provider to enforce the tool schemas (``strict``). Only for providers and models that support it."""
     pricing: Pricing
+
+    @model_serializer(mode="wrap")
+    def _omit_default_strict_tools(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        """Left out when off, so that configs recorded before the field existed keep their content hash (ADR-031)."""
+        data: dict[str, Any] = handler(self)
+        if not self.strict_tools:
+            data.pop("strict_tools", None)
+        return data
 
 
 class ToolSchema(Contract):

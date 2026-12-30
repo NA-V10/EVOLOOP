@@ -6,7 +6,7 @@ name: b0-example-seed1
 baseline: B0
 seed: 1
 benchmark: {name: evobench-dummy, version: "0.0.0", manifest_hash: "sha256:23385e526770df9ec7174c72e9f471f0eb913c06e9ee1f2f0cfa01bbec77c61d"}
-initial_agent_version: "sha256:fc4c99d03d3625c75714e854a47c22b66ef2e24e1d3e0767682c13eae7c963e5"
+initial_agent_version: "sha256:a8c421d6342996974dd53369c2e07afb4a18005e433f6e53433e05f9c3f2efc5"
 models:
   coder: "sha256:0d17064fb98858be600356ae6ebe8f38a3004a7539c348fc6f1787f5dbba451e"
   analyzer: "sha256:e4be5d608ed9fdfde959d656a92b6e44f5ff065a360514bc83be96b476627da8"

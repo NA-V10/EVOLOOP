@@ -11,13 +11,22 @@ from __future__ import annotations
 import asyncio
 import json
 import time
+from collections.abc import Mapping
 from typing import Any, Literal
 from urllib.parse import urlsplit
 
 import httpx
 
 from evoloop.contracts.ids import new_id
-from evoloop.contracts.model import ChatMessage, ChatRequest, ChatResponse, ModelConfig, ToolCallRequest, Usage
+from evoloop.contracts.model import (
+    ChatMessage,
+    ChatRequest,
+    ChatResponse,
+    ModelConfig,
+    ToolCallRequest,
+    ToolSchema,
+    Usage,
+)
 from evoloop.runtime.providers.errors import ProviderError
 from evoloop.runtime.providers.pricing import compute_cost_usd
 
@@ -43,6 +52,56 @@ def to_wire_messages(messages: tuple[ChatMessage, ...]) -> list[dict[str, Any]]:
     return out
 
 
+def _closed(schema: Any) -> bool:
+    """Whether a nested schema already meets the strict-mode rules (closed objects, every key required)."""
+    if not isinstance(schema, dict):
+        return False
+    if schema.get("type") == "object":
+        props = schema.get("properties")
+        return (
+            isinstance(props, dict)
+            and bool(props)
+            and schema.get("additionalProperties") is False
+            and set(schema.get("required", ())) == set(props)
+            and all(_closed(p) for p in props.values())
+        )
+    if schema.get("type") == "array":
+        return _closed(schema.get("items"))
+    return isinstance(schema.get("type"), str)
+
+
+def strict_parameters(parameters: dict[str, Any]) -> tuple[dict[str, Any], frozenset[str]] | None:
+    """The strict-mode form of a tool's parameters, and the optional arguments that were made nullable for it.
+
+    Strict mode wants every argument listed as required; an optional one is required but may be null. None when the
+    schema has no strict form (for example an object with free-form keys): such a tool is sent without ``strict``.
+    """
+    props = parameters.get("properties")
+    if parameters.get("type") != "object" or parameters.get("additionalProperties") is not False or not props:
+        return None
+    if not all(_closed(p) for p in props.values()):
+        return None
+    optional = frozenset(props) - frozenset(parameters.get("required", ()))
+    if any("enum" in props[k] for k in optional):
+        return None
+    wire = {k: {**p, "type": [p["type"], "null"]} if k in optional else p for k, p in props.items()}
+    return {**parameters, "properties": wire, "required": list(props)}, optional
+
+
+def _wire_tool(tool: ToolSchema, strict: bool) -> dict[str, Any]:
+    function: dict[str, Any] = {"name": tool.name, "description": tool.description, "parameters": tool.parameters}
+    if strict and (converted := strict_parameters(tool.parameters)) is not None:
+        function |= {"parameters": converted[0], "strict": True}
+    return {"type": "function", "function": function}
+
+
+def nullable_arguments(config: ModelConfig, request: ChatRequest) -> dict[str, frozenset[str]]:
+    """Per tool, the optional arguments for which null means "not given" under strict mode."""
+    if not config.strict_tools:
+        return {}
+    return {t.name: c[1] for t in request.tools if (c := strict_parameters(t.parameters)) is not None}
+
+
 def build_payload(config: ModelConfig, request: ChatRequest) -> dict[str, Any]:
     payload: dict[str, Any] = {"model": config.model_id, "messages": to_wire_messages(request.messages)}
     if config.temperature is not None:
@@ -60,10 +119,7 @@ def build_payload(config: ModelConfig, request: ChatRequest) -> dict[str, Any]:
     if seed is not None:
         payload["seed"] = seed
     if request.tools:
-        payload["tools"] = [
-            {"type": "function", "function": {"name": t.name, "description": t.description, "parameters": t.parameters}}
-            for t in request.tools
-        ]
+        payload["tools"] = [_wire_tool(t, config.strict_tools) for t in request.tools]
         payload["tool_choice"] = "auto"
     return payload
 
@@ -74,7 +130,12 @@ def _call_id(raw: Any) -> str:
     return text if ok else new_id("call-")
 
 
-def parse_response(config: ModelConfig, body: dict[str, Any], latency_ms: float) -> ChatResponse:
+def parse_response(
+    config: ModelConfig,
+    body: dict[str, Any],
+    latency_ms: float,
+    nullable: Mapping[str, frozenset[str]] | None = None,
+) -> ChatResponse:
     try:
         choice = body["choices"][0]
         message = choice.get("message") or {}
@@ -90,6 +151,9 @@ def parse_response(config: ModelConfig, body: dict[str, Any], latency_ms: float)
             args = parsed if isinstance(parsed, dict) else None
         except json.JSONDecodeError:
             args = None
+        if args is not None and nullable:
+            unset = nullable.get(str(fn.get("name")), frozenset())
+            args = {k: v for k, v in args.items() if v is not None or k not in unset}
         tool_calls.append(
             ToolCallRequest(call_id=_call_id(tc.get("id")), name=str(fn.get("name") or "?")[:128], arguments=args)
         )
@@ -168,7 +232,7 @@ class OpenAICompatibleProvider:
                 body = resp.json()
             except ValueError as exc:
                 raise ProviderError("response is not JSON") from exc
-            return parse_response(self.config, body, latency)
+            return parse_response(self.config, body, latency, nullable_arguments(self.config, request))
         raise last if last is not None else ProviderError("no attempts were made")
 
     async def aclose(self) -> None:

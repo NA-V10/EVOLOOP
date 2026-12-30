@@ -15,6 +15,9 @@ Status values: Proposed → Accepted / Rejected / Superseded.
 * ADR-026: **Accepted** (M7 REPO meta-learner, 2026-12-30; approved with the M7 merge).
 * ADR-027: **Accepted** (M8 experiment manager and analysis, 2026-12-30; approved with the merge).
 * ADR-028: **Accepted** (benchmark identity, 2026-12-30; approved with the merge). Amends ADR-018.
+* ADR-029: **Accepted** (M9 API and dashboard, 2026-12-30; approved with the merge).
+* ADR-030: **Accepted** (clearer rationale rule in the initial agent, 2026-12-30; decided by the user).
+* ADR-031: **Accepted** (rationale first, strict tool schemas, 2026-12-30; decided by the user).
 
 ---
 
@@ -640,3 +643,77 @@ solutions. Those could change after a study was registered without changing the 
 **Consequences.** Any edit to a task gives the benchmark a new identity, and splits for the old one are refused.
 `evobench-hard` 0.1.0 got a new hash; it is a draft and no run had used it. The identity does not cover the grader or
 its image; the study's environment manifest records those. `run-task`, which is for smoke tests, does not check it.
+
+## ADR-029 The API reads for one person on one machine, and withholds open test results
+**Context.** The dashboard needs every record the platform keeps, including graded results. That makes the API a new way
+to break three rules: hidden tests stay hidden, nobody reacts to test results while a study runs, and nothing on screen
+is invented.
+
+**Decision.**
+* **Access.** The API listens on the loopback interface only and needs `EVOLOOP_API_TOKEN` (32 characters or more) on
+  every route. It checks the Host header, allows no other origin, and answers are never cached.
+* **Reads cannot write.** It connects with the evaluation login, and every transaction is read-only in Postgres.
+* **One write.** `POST /api/evolution/candidates/{id}/decision` records an approval decision through the existing
+  `ApprovalQueue`, with the owner login and a required reason. It is final. Without the owner's password the route
+  answers 503. Approving lets a candidate be evaluated; the promotion gate still decides.
+* **Open studies are blinded.** Test runs, with their events, files and grades, and checkpoint results are withheld until
+  every planned run of the *study* is complete, not only the experiment at hand. Selection results are shown: the gate
+  uses them already, and an approver needs them.
+* **Hidden-test output is never served.** Grades show counts. A stored file is served only if an event or the final patch
+  of that run refers to it, and grading evidence is referred to by neither.
+* **No second statistics.** Comparisons come from the report file that `evoloop experiment report` writes to
+  `var/reports/`. The API computes only the simple metrics of `evoloop.metrics`, and gives a reason where one is missing.
+* **The import contracts enforce the direction**: the API imports neither runtime, evaluation nor experiments, and only
+  the CLI imports the API.
+* **The dashboard is a server of its own** (Next.js). The browser gets a random session id in an HttpOnly, SameSite=Strict
+  cookie; the token stays in the dashboard server's memory, because cookies are shared by all ports of a host. The server
+  forwards reads and that one write, which must come from its own pages. Pages carry a script policy with a nonce, since
+  they show text that models wrote.
+* **Types are generated** from the API's OpenAPI document (`dashboard/openapi.json`); a test and a gate catch drift.
+* **Charts are plain SVG** instead of a charting library: five simple forms, each with a table or a list beside it.
+
+**Consequences.** A dashboard restart signs everyone out. An abandoned study stays withheld in the dashboard forever; its
+data remain in the database and in exports of its completed runs. The blinding protects against looking by accident:
+whoever has the database password can still read everything. Live updates poll the database once a second, so a hidden
+browser tab closes its connection (a browser allows six per host). There are no user accounts; the audit log names the
+database login, not a person.
+
+## ADR-030 The initial agent states the rationale rule where it is broken
+**Context.** Every tool call needs a `rationale` (ADR-015); one without it is refused and uses up a step. In the difficulty
+check of `evobench-hard` this cost 94 of 495 steps. All 94 were edits: `apply_edit` lacked it in 89 of 224 calls and
+`write_file` in 5 of 10, every other tool in none. The old instructions named the rule once, in general terms. A learner
+that only fixed this would look better than it is.
+
+**Decision.** `configs/harness/v0.yaml` now says that the argument is required on every call, names the two edit tools,
+and says what a refused call costs. The descriptions of those two tools repeat it, through the existing `tools.guidance`
+field. Nothing else changed: the runtime still refuses such calls, for every arm alike.
+
+**Consequences.** The initial agent has a new content hash, and the example configs refer to it. The pilots' agent stays
+in `v0-pilot.yaml`, because recorded runs and `configs/experiments/pilot/` refer to its hash. The measured difficulty (8 of
+20) belongs to the old agent.
+
+**Measured afterwards** (2026-12-30, the same 20 tasks): the wording did not fix the mistake. 77 of 218 edits (35%) were
+still refused, against 94 of 234 (40%); 6 tasks were solved instead of 8, which one attempt per task cannot tell apart.
+
+## ADR-031 The rationale comes first, and the provider can enforce the tool schemas
+**Context.** ADR-030 did not stop the agent from leaving out the `rationale` in a third of its edits. The argument came last
+in every tool schema, after the long code arguments of the edit tools; the tools with short arguments never lacked it.
+
+**Decision.**
+* `rationale` is now the first argument in every tool schema. This is runtime code, so it holds for every arm alike.
+* `ModelConfig.strict_tools` (default off) asks the provider to enforce the schemas (`strict: true`). OpenAI's strict mode
+  wants every argument listed as required, so the provider adapter sends optional ones as nullable and drops their nulls
+  from the reply. Contracts, trajectories and the runtime's own validation do not change; a call without a rationale is
+  still refused.
+* A tool whose schema has no strict form is sent as before. That is only `invoke_skill`, whose inputs have free-form keys.
+* It is a setting because other OpenAI-compatible servers may reject it. `openai-gpt-6-luna-coder-strict.yaml` turns it on;
+  the old config stays as it is for the recorded pilots.
+
+**Consequences.** The field is left out of the canonical form while it is off, so existing model configs keep their hashes.
+The argument order is not part of a request's hash (canonical JSON sorts keys), but the order of `required` is, so recordings
+made before this change no longer match in strict replay; sequential replay reports the differences. Arms of one study
+must share the model config, as before.
+
+**Measured afterwards** (2026-12-30, one attempt at each of the four tasks with the most refused edits): 0 of 46 edits were
+refused, against 45 of 90 in the check before. Both changes were on, so this does not say which one did it.
+On all 20 tasks it was 0 of 153 edits. 6 of 20 tasks were solved, as in the check before.

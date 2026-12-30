@@ -1,0 +1,214 @@
+@import "tailwindcss";
+@import "@fontsource-variable/ibm-plex-sans";
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@fontsource/ibm-plex-mono/500.css";
+
+/*
+ * The interface itself is ink on paper: no accent colour. Colour is kept for data (series, sequential, diverging) and
+ * status, so a coloured mark always means something. Panels are ruled, not boxed or shadowed.
+ */
+:root {
+  color-scheme: light dark;
+  --page: #f4f5f2;
+  --surface: #ffffff;
+  --sunk: #eceee9;
+  --ink: #191919;
+  --ink-2: #5b5f59;
+  --rule: #dfe1db;
+  --rule-strong: #a9ada4;
+  --s1: #257de0;
+  --s2: #f47230;
+  --s3: #00b894;
+  --s4: #f2a600;
+  --s5: #ee7fac;
+  --s6: #008a17;
+  --s7: #6a4ce2;
+  --s8: #ec4647;
+  --good: #0aac23;
+  --warning: #fbb315;
+  --serious: #f18a59;
+  --critical: #dc3c3d;
+  --neutral: #a9ada4;
+  --seq-0: #edf4fd;
+  --seq-1: #cce3fd;
+  --seq-2: #9dc8f7;
+  --seq-3: #6aabf1;
+  --seq-4: #338ced;
+  --seq-5: #2370cd;
+  --seq-6: #0f4a96;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #0f100f;
+    --surface: #191919;
+    --sunk: #232423;
+    --ink: #efefef;
+    --ink-2: #a0a39d;
+    --rule: #2f312e;
+    --rule-strong: #5c605a;
+    --s1: #338ced;
+    --s2: #e76624;
+    --s3: #00a888;
+    --s4: #d28e05;
+    --s5: #e24d8b;
+    --s6: #0aac23;
+    --s7: #9887ef;
+    --s8: #eb6263;
+    --neutral: #5c605a;
+    --seq-0: #1d242c;
+    --seq-1: #0e3d7e;
+    --seq-2: #1757ac;
+    --seq-3: #2370cd;
+    --seq-4: #338ced;
+    --seq-5: #6aabf1;
+    --seq-6: #b6d5f8;
+  }
+}
+
+@theme inline {
+  --color-page: var(--page);
+  --color-surface: var(--surface);
+  --color-sunk: var(--sunk);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-rule: var(--rule);
+  --color-rule-strong: var(--rule-strong);
+  --font-sans: "IBM Plex Sans Variable", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+
+@layer base {
+  html {
+    background: var(--page);
+    color: var(--ink);
+    font: 400 14px/1.5 var(--font-sans);
+  }
+  button,
+  select,
+  summary,
+  [role="button"] {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--s1);
+    outline-offset: 2px;
+  }
+  a {
+    text-underline-offset: 3px;
+  }
+  a:hover {
+    text-decoration: underline;
+  }
+  h1 {
+    font-size: 26px;
+    line-height: 1.2;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+  }
+  h2 {
+    font-size: 15px;
+    line-height: 1.35;
+    font-weight: 600;
+  }
+  h3 {
+    font-weight: 600;
+  }
+  th {
+    text-align: left;
+    font-weight: 500;
+    color: var(--ink-2);
+    white-space: nowrap;
+  }
+}
+
+@layer components {
+  .field {
+    height: 32px;
+    border: 1px solid var(--rule-strong);
+    border-radius: 3px;
+    background: var(--surface);
+    padding: 0 8px;
+    max-width: 100%;
+  }
+  .btn {
+    min-height: 32px;
+    border: 1px solid var(--ink);
+    border-radius: 3px;
+    padding: 4px 12px;
+    font-weight: 500;
+    background: var(--surface);
+  }
+  .btn:hover:not(:disabled) {
+    background: var(--sunk);
+  }
+  .btn-solid {
+    background: var(--ink);
+    color: var(--surface);
+  }
+  .btn-solid:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--ink) 85%, var(--surface));
+  }
+  .btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  .table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  .table th,
+  .table td {
+    padding: 6px 16px 6px 0;
+    border-bottom: 1px solid var(--rule);
+    vertical-align: top;
+  }
+  .table th {
+    border-bottom-color: var(--rule-strong);
+    font-size: 13px;
+  }
+  .table .num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .table tr[data-selected="true"] td {
+    background: var(--sunk);
+  }
+  .table td:first-child,
+  .table th:first-child {
+    padding-left: 8px;
+  }
+  .code {
+    font: 400 12.5px/1.55 var(--font-mono);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}
+
+.stale {
+  opacity: 0.55;
+}
+.fresh {
+  animation: arrive 500ms ease-out;
+}
+@keyframes arrive {
+  from {
+    background: var(--seq-1);
+  }
+}
+.pulse {
+  animation: pulse 1.8s ease-in-out infinite;
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

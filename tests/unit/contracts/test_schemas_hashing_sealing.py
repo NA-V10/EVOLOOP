@@ -16,6 +16,7 @@ from evoloop.contracts.harness import HarnessBundle
 from evoloop.contracts.registry import json_schema_for
 from evoloop.contracts.schema_export import render_all
 from evoloop.contracts.task import TaskSpec
+from evoloop.experiments.catalog import load_yaml_contract
 from tests.factories import ROOT, example_experiment, task_spec, v0_bundle
 
 # ---- M0-T3 ---------------------------------------------------------------------------------------------------------
@@ -50,6 +51,21 @@ def test_hash_independent_of_key_order() -> None:
 def test_hash_matches_pinned_reference_in_experiment_configs() -> None:
     # The example configs pin v0 by hash; this fails if v0.yaml or the hashing scheme changes silently.
     assert example_experiment("B0").initial_agent_version == v0_bundle().content_hash()
+
+
+def test_the_pilots_agent_stays_available_under_its_hash() -> None:
+    # recorded runs and configs/experiments/pilot/ refer to it
+    pilot = load_yaml_contract(ROOT / "configs/harness/v0-pilot.yaml", HarnessBundle)
+    assert pilot.content_hash() == "sha256:fc4c99d03d3625c75714e854a47c22b66ef2e24e1d3e0767682c13eae7c963e5"
+
+
+def test_the_initial_agent_differs_from_the_pilots_only_in_the_rationale_rule() -> None:
+    old = load_yaml_contract(ROOT / "configs/harness/v0-pilot.yaml", HarnessBundle).model_dump(mode="json")
+    new = v0_bundle().model_dump(mode="json")
+    assert set(new["tools"].pop("guidance")) == {"apply_edit", "write_file"} and old["tools"].pop("guidance") == {}
+    before, after = (set(b["instructions"].pop("system").splitlines()) for b in (old, new))
+    assert old == new
+    assert len(before - after) == 1 and all("rationale" in line for line in before - after)
 
 
 @pytest.mark.parametrize("hashseed", ["0", "12345"])

@@ -1,0 +1,48 @@
+# The initial agent of the pilots and of the difficulty check of evobench-hard (all runs up to 2026-12-30). Kept unchanged
+# because those runs and configs/experiments/pilot/ refer to its content hash. New work uses v0.yaml (ADR-030).
+schema_version: harness/1
+instructions:
+  system: |
+    You are a software engineering agent working inside an isolated repository sandbox.
+    Solve the task described by the user by inspecting the repository, making minimal correct changes,
+    and verifying them with the visible tests.
+
+    Rules:
+    - Read the relevant code before editing it.
+    - Prefer small, targeted edits over rewrites.
+    - Run the visible tests after changing code, and before calling finish.
+    - If tests fail, read the failure output carefully and fix the cause, not the symptom.
+    - Never modify tests to make them pass unless the task explicitly asks for test changes.
+    - Every tool call needs a one-sentence rationale describing why you are making it.
+    - Call finish when the task is done, with a short summary of what changed.
+  lessons: []
+planning:
+  require_plan: true
+  plan_format: numbered
+  max_plan_steps: 8
+  replan_on_test_failure: true
+  replan_after_steps: null
+tools:
+  enabled: [list_dir, read_file, search, apply_edit, write_file, run_command, run_tests, git_status, git_diff, finish]
+  guidance: {}
+  preference_order: []
+  permissions:
+    allowed_executables: [python, pytest, ruff, mypy, git, rg, ls, cat, head, tail, wc, diff]
+    deny_patterns: ["curl", "wget", "pip install", "rm -rf /", "sudo"]
+retrieval:
+  episodic: {enabled: false, k: 0, min_score: 0.0, filters: {}}
+  semantic: {enabled: false, k: 0, min_score: 0.0, filters: {}}
+  procedural: {enabled: false, k: 0, min_score: 0.0, filters: {}}
+  injection_format: bulleted
+workflow:
+  phases:
+    - {name: orient, max_steps: 6}
+    - {name: plan, max_steps: 1}
+    - {name: act, max_steps: 25}
+    - {name: verify, max_steps: 6}
+    - {name: finish, max_steps: 1}
+  reflect_on_failure: false
+  max_reflections: 0
+  verify_before_finish: true
+skills:
+  snapshot_id: null

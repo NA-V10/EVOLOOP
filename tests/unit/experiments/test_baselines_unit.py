@@ -10,6 +10,7 @@ import pytest
 from evoloop.cli_experiment import planned_runs
 from evoloop.contracts.benchmark import BenchmarkManifest
 from evoloop.contracts.experiment import ExperimentConfig
+from evoloop.contracts.harness import HarnessBundle
 from evoloop.contracts.model import ChatMessage, ChatRequest
 from evoloop.experiments.catalog import ConfigCatalog, load_yaml_contract
 from evoloop.experiments.fairness import check_fairness
@@ -57,7 +58,8 @@ def test_pilot_configs_resolve_and_are_fair() -> None:
     catalog = ConfigCatalog.load(factories.CONFIGS, [PILOT / "manifest.yaml"])
     assert all(not catalog.unresolved(c) for c in cfgs)
     assert [c.baseline.value for c in cfgs] == ["B0", "B1", "B2"]
-    assert cfgs[0].initial_agent_version == factories.v0_bundle().content_hash()
+    pilot_agent = load_yaml_contract(factories.CONFIGS / "harness/v0-pilot.yaml", HarnessBundle)
+    assert cfgs[0].initial_agent_version == pilot_agent.content_hash()
 
 
 def test_the_pilot_split_is_repository_disjoint_and_reserves_trial_tasks() -> None:

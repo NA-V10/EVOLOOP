@@ -46,7 +46,7 @@ def test_list_append_and_dict_add() -> None:
     child2 = apply_patch(
         parent, patch(("add", "/tools/guidance/run_tests", "Run tests after every edit.")), StrategyArm.TOOL_POLICY
     )
-    assert child2.tools.guidance == {"run_tests": "Run tests after every edit."}
+    assert child2.tools.guidance == {**parent.tools.guidance, "run_tests": "Run tests after every edit."}
 
 
 def test_system_instructions_are_evolvable_by_planning_arm() -> None:

@@ -34,6 +34,7 @@ from typing import Literal, Self
 import yaml
 from pydantic import Field, model_validator
 
+from evoloop.benchmark.identity import spec_digest
 from evoloop.contracts.base import Contract
 from evoloop.contracts.benchmark import BenchmarkManifest, BenchmarkTask
 from evoloop.contracts.ids import Identifier
@@ -252,6 +253,10 @@ def load_sources(source: Path) -> tuple[dict[str, Tree], list[tuple[TaskSource, 
     return upstream, tasks
 
 
+UNPINNED = frozenset({("evobench-pilot", "0.1.0")})
+"""Built before manifests pinned specs and bundles. Recorded runs refer to its hash, so it stays as it was (ADR-028)."""
+
+
 def build(source: Path, public: Path, sealed: Path, *, name: str, version: str) -> BenchmarkManifest:
     upstream, tasks = load_sources(source)
     specs: list[TaskSpec] = []
@@ -289,11 +294,6 @@ def build(source: Path, public: Path, sealed: Path, *, name: str, version: str) 
                 tags=src.tags,
             )
         )
-        entries.append(
-            BenchmarkTask(
-                task_id=src.task_id, repository=ref, family=src.family, difficulty=src.difficulty, tags=src.tags
-            )
-        )
         bundle = sealed / src.task_id
         _write_tree(bundle / "hidden", hidden)
         (bundle / "reference.patch").write_bytes(patch.encode("utf-8"))
@@ -304,6 +304,18 @@ def build(source: Path, public: Path, sealed: Path, *, name: str, version: str) 
         }
         (bundle / "meta.json").write_bytes((json.dumps(meta, sort_keys=True) + "\n").encode())
         lock[src.task_id] = tree_sha256(bundle_files(bundle))
+        pinned = (name, version) not in UNPINNED
+        entries.append(
+            BenchmarkTask(
+                task_id=src.task_id,
+                repository=ref,
+                family=src.family,
+                difficulty=src.difficulty,
+                tags=src.tags,
+                spec_sha256=spec_digest(specs[-1]) if pinned else None,
+                bundle_sha256=lock[src.task_id] if pinned else None,
+            )
+        )
     manifest = BenchmarkManifest(name=name, version=version, tasks=tuple(entries))
     public.mkdir(parents=True, exist_ok=True)
     (public / "tasks.yaml").write_bytes(

@@ -3,7 +3,7 @@
 # tasks (one per repository) are reserved for skill trials and are never run as train tasks.
 # refactor, testfix and typefix do not occur in train.
 name: evobench-hard-draft
-manifest_hash: "sha256:2caab884c8e513aee07f5337dc6d43e4c8c0422d97e446a45a0defaa225e05ce"
+manifest_hash: "sha256:fffbbf74de3eda17b13da60de876df7af311303be5410ebb25cf3765e8a2733b"
 train_repositories: [tabula, weft]
 selection_repositories: [trove]
 test_repositories: [loomq, mergekit]

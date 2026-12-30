@@ -5,7 +5,8 @@ learns *which improvement strategies work* (using a contextual bandit over verif
 use fixed reflection, experience learning, or non-adaptive evolution.
 
 Status: Milestones 0 to 7 are complete. Of Milestone 8, the offline part is done (experiment manager, exports, statistics,
-on scripted agents). The API and dashboard of Milestone 9 are built. No real experiment has been run, only a 40-run mechanics pilot: no learning effect has
+on scripted agents). The API and dashboard of Milestone 9 are built, and so is the reproducibility package of Milestone 10.
+No real experiment has been run, only a 40-run mechanics pilot: no learning effect has
 been measured yet.
 
 * Design documents: [docs/](docs/README.md)
@@ -126,5 +127,8 @@ uv run evoloop experiment run --study study.yaml --config ... --split <split> --
 uv run evoloop experiment run --study study.yaml --config ... --split <split>             # COSTS MONEY; again = resume
 uv run evoloop experiment export --experiment <study>.<config name>                       # a bundle with checksums
 uv run evoloop experiment report --bundle var/exports/<id> --bundle ... --out <dir>       # from the bundles alone
+uv run evoloop experiment package --bundle var/exports/<id> --bundle ... --out <dir>      # data, report and code, to share
+uv run evoloop experiment verify --package <dir>                 # recompute all of it; no database, Docker or key
+uv run python scripts/check_clean_machine.py --package <dir>     # the same in a new container, following REPRODUCE.md
 uv run python scripts/simulate_study.py                          # design simulations: power, gate, exploration, cost
 ```

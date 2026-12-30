@@ -10,7 +10,7 @@ The uniform control (B3), the bandit (B4) and the ablations differ only in their
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import Any
 
 import sqlalchemy as sa
@@ -25,6 +25,24 @@ from evoloop.contracts.protocols import ArtifactStore, StrategySelector
 from evoloop.db.tables import learning_policies, strategy_choices, verified_rewards
 from evoloop.meta.bandit import PolicyError, initial_state, select, selection_seed, update
 from evoloop.trajectory.store import TrackingArtifactStore, TrajectoryStore
+
+
+def next_state(
+    record: LearningPolicyRecord,
+    states: Mapping[str, PolicyState],
+    stored: PolicyState,
+    applied: tuple[StrategyChoice, float] | None,
+) -> PolicyState:
+    """The state ``record`` must have, given the states of earlier versions (by policy id) and, for an update, the
+    choice and reward it applied. An initial state takes only its seed and feature list from ``stored``."""
+    if record.kind is PolicyChangeKind.INITIAL:
+        return initial_state(record.selector, seed=stored.seed, features=stored.features)
+    if record.kind is PolicyChangeKind.ROLLBACK:
+        return states[str(record.restored_from)]
+    if applied is None:
+        raise PolicyError(f"version {record.version} of {record.family} applies a reward that is not known")
+    choice, value = applied
+    return update(states[str(record.parent_id)], choice.context, choice.arm, value, str(record.reward_id))
 
 
 class RepoPolicy:
@@ -194,13 +212,8 @@ class PolicyStore:
         states: dict[str, PolicyState] = {}
         for r in records:
             stored = (await self.load(family, r.version)).state
-            if r.kind is PolicyChangeKind.INITIAL:
-                expected = initial_state(r.selector, seed=stored.seed, features=stored.features)
-            elif r.kind is PolicyChangeKind.ROLLBACK:
-                expected = states[str(r.restored_from)]
-            else:
-                choice, value = await self._applied(str(r.reward_id))
-                expected = update(states[str(r.parent_id)], choice.context, choice.arm, value, str(r.reward_id))
+            applied = await self._applied(r.reward_id) if r.reward_id else None
+            expected = next_state(r, states, stored, applied)
             if expected.content_hash() != r.state_hash:
                 raise PolicyError(f"version {r.version} of {family} does not follow from its history")
             states[r.policy_id] = stored

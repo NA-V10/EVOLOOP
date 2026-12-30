@@ -1,6 +1,6 @@
 # EvoLoop — Design Documents (Milestone 0 draft, v0.1)
 
-Status: **Approved 2026-12-26. Milestones 0 to 2 complete. Milestone 3 (experience analyzer, memory, Qdrant, provenance) exit criteria met, awaiting review (see implementation-plan.md, "Milestone 3 report"). No experiments have run.**
+Status: **Approved 2026-12-26. The status of each milestone is in implementation-plan.md. No real study has run.**
 Date: 2026-12-26
 
 | Doc | Contents |

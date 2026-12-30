@@ -42,6 +42,10 @@ class Redactor:
             value = pattern.sub(REDACTED, value)
         return value
 
+    def holds_known_secret(self, data: bytes) -> bool:
+        """Whether an actual secret value is in ``data``. Ignores the patterns, which also match made-up test keys."""
+        return any(s.encode("utf-8") in data for s in self._secrets)
+
     def redact_bytes(self, data: bytes) -> bytes:
         try:
             decoded = data.decode("utf-8")

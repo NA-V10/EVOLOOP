@@ -19,7 +19,8 @@ from evoloop.contracts.study import CheckpointResult, StudyPlan
 from evoloop.db.settings import DbSettings
 from evoloop.evolution.archive import ApprovalQueue
 from evoloop.evolution.harness_store import HarnessStore
-from evoloop.experiments.export import export_experiment
+from evoloop.experiments.audit import audit
+from evoloop.experiments.export import Bundle, export_experiment
 from evoloop.experiments.fairness import FairnessViolationError
 from evoloop.experiments.journal import ExperimentLog, Step
 from evoloop.experiments.manager import ApprovalRequiredError, ExperimentManager
@@ -67,6 +68,17 @@ async def rates(s: Study, experiment_id: str) -> list[float | None]:
         graded = [e for e in r.evaluations if e.attribution.value != "environment"]
         out.append(sum(e.passed for e in graded) / len(graded) if graded else None)
     return out
+
+
+async def assert_audited(s: Study, experiment_id: str) -> dict[str, Any]:
+    """The export of an experiment that was interrupted or went wrong still adds up, record by record."""
+    repositories = {t: "test-repo" for t in study_tasks() if t.startswith("test-")}
+    root = await export_experiment(
+        s.evaluator, s.services().blobs, experiment_id, s.tmp / "audited", Redactor(()), repositories
+    )
+    found = audit(Bundle(root))
+    assert found["problems"] == []
+    return found
 
 
 async def finish(s: Study, config: ExperimentConfig, limit: int) -> tuple[dict[str, Any], int]:
@@ -132,6 +144,8 @@ def test_a_crash_after_any_step_but_before_its_record_repeats_only_that_step(
         assert done[B4]["learning_usd"] > 0 and s.ledger.spent() == pytest.approx(
             sum(done[B4]["usd_by_phase"].values())
         )
+        found = await assert_audited(s, B4)
+        assert found["uncited_test_runs"] == 12  # each test run was made twice; the first ones count nowhere
 
     asyncio.run(with_study(pg_db, tmp_path, body))
 
@@ -176,6 +190,7 @@ def test_a_crash_in_the_middle_of_runs_and_evaluations_keeps_what_was_finished(
             s, "SELECT candidate_id, stage, role, count(*) AS n FROM sealed.benchmark_runs GROUP BY 1,2,3"
         )
         assert runs and all(r.n == 1 for r in runs)
+        await assert_audited(s, B4)
 
     asyncio.run(with_study(pg_db, tmp_path, body))
 
@@ -203,6 +218,7 @@ def test_a_high_risk_candidate_pauses_the_experiment_until_a_human_decides(
         assert (await value(s, evaluated) > 0) is approve
         assert await value(s, "SELECT count(*) FROM core.verified_rewards") == int(approve)
         assert await value(s, f"SELECT status FROM core.candidates WHERE id = '{candidate_id}'") == "rejected"
+        await assert_audited(s, B4)
 
     asyncio.run(with_study(pg_db, tmp_path, body))
 
@@ -214,6 +230,7 @@ def test_siblings_of_a_promoted_candidate_are_superseded(pg_db: DbSettings, tmp_
         assert [r.payload["decision"] for r in steps] == ["promote", "superseded"]
         assert await rates(s, B4) == [0.5, 1.0]
         assert await value(s, "SELECT count(*) FROM core.verified_rewards") == 1
+        await assert_audited(s, B4)
 
     asyncio.run(with_study(pg_db, tmp_path, body))
 
@@ -248,6 +265,7 @@ def test_an_outage_stops_the_experiment_instead_of_filling_it_with_faults(pg_db:
         assert await rates(s, "scripted.b1-s3") == [0.5, 0.5]
         results = await ExperimentLog(s.evaluator, "scripted.b1-s3").results()
         assert all(e.attribution.value == "model" for r in results for e in r.evaluations)
+        await assert_audited(s, "scripted.b1-s3")
 
     asyncio.run(with_study(pg_db, tmp_path, body))
 
@@ -267,6 +285,7 @@ def test_the_ledger_stops_an_experiment_and_a_larger_budget_continues_it(pg_db: 
         s.ledger = SpendLedger(path, 100.0)
         await s.run(config)
         assert await rates(s, "scripted.b1-s3") == [0.5, 0.5]
+        await assert_audited(s, "scripted.b1-s3")
 
     asyncio.run(with_study(pg_db, tmp_path, body))
 
@@ -282,6 +301,7 @@ def test_learning_stops_at_its_budget_and_later_checkpoints_reuse_the_last_resul
         assert results[1].learning_usd == results[2].learning_usd == done["scripted.b2-s3"]["learning_usd"] > 0.001
         assert done["scripted.b2-s3"]["exposures"] == 4 + 4  # one batch and one skill trial of two pairs
         assert any("learning budget spent" in line for line in s.log)
+        await assert_audited(s, "scripted.b2-s3")
 
     asyncio.run(with_study(pg_db, tmp_path, body))
 
@@ -312,6 +332,8 @@ def test_grading_faults_are_neither_failures_nor_trial_evidence(pg_db: DbSetting
         assert {e.task_id: e.attribution.value for e in first.evaluations}["test-1"] == "environment"
         assert await rates(s, "scripted.b2-s3") == [2 / 3, 2 / 3]
         assert s.grader.graded.count("test-1") == 3 * 2  # repeated twice at each checkpoint before giving up
+        found = await assert_audited(s, "scripted.b2-s3")
+        assert found["uncited_test_runs"] == 2 * 2  # the repeats
 
     asyncio.run(with_study(pg_db, tmp_path, body))
 
@@ -342,6 +364,7 @@ def test_a_changed_environment_or_a_second_process_is_refused(pg_db: DbSettings,
         calls = s.coder.calls
         await s.manager().run(plan, configs, environment(), only=["b0-s3"])  # finished: nothing runs again
         assert s.coder.calls == calls
+        await assert_audited(s, "scripted.b1-s3")
 
     asyncio.run(with_study(pg_db, tmp_path, body))
 

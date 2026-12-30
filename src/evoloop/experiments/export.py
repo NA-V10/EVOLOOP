@@ -110,6 +110,32 @@ async def _collect(conn: AsyncConnection, experiment_id: str) -> dict[str, list[
     return out
 
 
+def _files(root: Path) -> dict[str, Path]:
+    return {p.relative_to(root).as_posix(): p for p in root.rglob("*") if p.is_file()}
+
+
+def checksums(root: Path) -> str:
+    """The content of ``SHA256SUMS`` for every file under ``root`` (readable by ``sha256sum --check``)."""
+    files = _files(root)
+    return "".join(f"{hashlib.sha256(files[n].read_bytes()).hexdigest()}  {n}\n" for n in sorted(files) if n != SUMS)
+
+
+def checked_files(root: Path) -> str:
+    """The digest of a folder whose files are exactly those listed in its ``SHA256SUMS``, unchanged; raises if not."""
+    try:
+        listed = (root / SUMS).read_text(encoding="utf-8")
+    except OSError as exc:
+        raise ExperimentError(f"{root} is not an export bundle or package: {exc}") from exc
+    sums = {name: digest for digest, _, name in (line.partition("  ") for line in listed.splitlines())}
+    files = {n: p for n, p in _files(root).items() if n != SUMS}
+    if files.keys() != sums.keys():
+        raise ExperimentError(f"{root}: files differ from {SUMS}: {sorted(files.keys() ^ sums.keys())[:5]}")
+    for name, digest in sums.items():
+        if hashlib.sha256(files[name].read_bytes()).hexdigest() != digest:
+            raise ExperimentError(f"{root / name} was changed after the export")
+    return "sha256:" + hashlib.sha256(listed.encode("utf-8")).hexdigest()
+
+
 def _write(root: Path, files: Mapping[str, bytes], redactor: Redactor) -> None:
     for name, data in files.items():
         if redactor.redact_bytes(data) != data:
@@ -118,8 +144,7 @@ def _write(root: Path, files: Mapping[str, bytes], redactor: Redactor) -> None:
         path = root / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
-    sums = "".join(f"{hashlib.sha256(files[n]).hexdigest()}  {n}\n" for n in sorted(files))
-    (root / SUMS).write_text(sums, encoding="utf-8", newline="\n")
+    (root / SUMS).write_text(checksums(root), encoding="utf-8", newline="\n")
 
 
 async def export_experiment(
@@ -171,18 +196,7 @@ class Bundle:
 
     def __init__(self, root: Path) -> None:
         self.root = root
-        try:
-            listed = (root / SUMS).read_text(encoding="utf-8")
-        except OSError as exc:
-            raise ExperimentError(f"{root} is not an export bundle: {exc}") from exc
-        sums = {name: digest for digest, name in (line.split("  ", 1) for line in listed.splitlines())}
-        present = {p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()} - {SUMS}
-        if present != set(sums):
-            raise ExperimentError(f"{root}: files differ from {SUMS}: {sorted(present ^ set(sums))[:5]}")
-        for name, digest in sums.items():
-            if hashlib.sha256((root / name).read_bytes()).hexdigest() != digest:
-                raise ExperimentError(f"{root / name} was changed after the export")
-        self.digest = "sha256:" + hashlib.sha256(listed.encode("utf-8")).hexdigest()
+        self.digest = checked_files(root)
         self.manifest: Record = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
         if self.manifest.get("format") != FORMAT:
             raise ExperimentError(f"{root} has export format {self.manifest.get('format')!r}, not {FORMAT}")

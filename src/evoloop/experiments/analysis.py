@@ -15,7 +15,7 @@ from dataclasses import asdict
 from datetime import datetime
 from typing import Any
 
-from evoloop.contracts.enums import Attribution, FailureCategory, MemoryType, RunOutcome
+from evoloop.contracts.enums import Attribution, FailureCategory, MemoryType, RunOutcome, RunPurpose
 from evoloop.contracts.evaluation import EvaluationComparison
 from evoloop.contracts.metrics import FailureObservation, MetricValue, SkillRetrievalObservation, TaskOutcome
 from evoloop.contracts.study import CheckpointResult, Contrast, StudyPlan
@@ -300,7 +300,7 @@ def analyse(bundles: Sequence[Bundle]) -> Doc:
     """Every reported number of a study. Runs the plan names but the bundles lack are listed, never ignored."""
     if not bundles:
         raise ExperimentError("no bundles to analyse")
-    loaded = [LearningRun(b) for b in bundles]
+    loaded = sorted((LearningRun(b) for b in bundles), key=lambda r: (r.arm, r.seed))
     plan = loaded[0].plan
     if any(r.plan != plan for r in loaded):
         raise ExperimentError("the bundles belong to different study plans")
@@ -340,8 +340,71 @@ def analyse(bundles: Sequence[Bundle]) -> Doc:
         "primary": primary,
         "arms": [_arm(arm, runs[arm], plan, strata) for arm in sorted(runs)],
         "contrasts": [contrasts[c.contrast_id] for c in ready],
-        "runs": [r.summary() for r in sorted(loaded, key=lambda r: (r.arm, r.seed))],
+        "runs": [r.summary() for r in loaded],
+        "deviations": _deviations(loaded, missing),
+        "null_results": _null_results(plan, contrasts),
+        "tried_and_kept": _rejected(loaded),
     }
+
+
+def _deviations(loaded: Sequence[LearningRun], missing: Sequence[str]) -> list[Doc]:
+    """Everything that did not go as planned, found in the records; nobody has to remember to report it."""
+    found = [{"kind": "missing_run", "runs": [m], "detail": "planned, but not in this report"} for m in missing]
+
+    def add(kind: str, r: LearningRun, detail: str) -> None:
+        found.append({"kind": kind, "runs": [r.id], "detail": detail})
+
+    first = loaded[0].bundle.manifest["experiment"]["environment"]
+    for r in loaded:
+        env = r.bundle.manifest["experiment"]["environment"]
+        if changed := sorted(k for k in env.keys() | first.keys() if env.get(k) != first.get(k)):
+            add("environment_differs", r, f"{', '.join(changed)} not as in {loaded[0].id}")
+        for d in r.bundle.manifest["deviations"]:
+            add(
+                "environment_changed",
+                r,
+                f"{', '.join(d['changed'])} changed during the run; reason given: {d['reason']}",
+            )
+        for s in r.bundle.records("steps"):
+            if s["key"].endswith("/start") and s["payload"].get("stopped"):
+                add("learning_stopped", r, f"generation {s['key'].split('/')[0][1:]}: {s['payload']['stopped']}")
+        for c in r.results:
+            ungraded = sorted(e.task_id for e in c.evaluations if e.attribution is Attribution.ENVIRONMENT)
+            if ungraded and c.reused_from is None:
+                add("ungraded_tests", r, f"checkpoint {c.generation}: environment faults on {', '.join(ungraded)}")
+        cited = {e.trajectory_id for c in r.results for e in c.evaluations}
+        tests = {i for i, t in r.trajectories.items() if t["purpose"] == RunPurpose.TEST_EVAL.value}
+        if unused := len(tests - cited):
+            add("unused_test_runs", r, f"{unused} test run(s) in no checkpoint: repeated after a fault or interruption")
+    models = sorted({m for r in loaded for m in r.bundle.manifest["models_reported"]})
+    if len(models) > 1:
+        detail = f"the provider reported more than one model: {', '.join(models)}"
+        found.append({"kind": "model_changed", "runs": [r.id for r in loaded], "detail": detail})
+    return found
+
+
+def _null_results(plan: StudyPlan, contrasts: dict[str, Doc]) -> list[Doc]:
+    """Primary contrasts that do not support a gain: not significant, significant the wrong way, or not decided."""
+    out = []
+    for c in plan.primary:
+        found = contrasts.get(c.contrast_id, {})
+        significant, delta = found.get("significant"), found.get("delta_P")
+        if significant and delta is not None and delta["estimate"] > 0:
+            continue
+        verdict = "not_decided" if significant is None else "worse" if significant else "no_difference_shown"
+        out.append({"contrast_id": c.contrast_id, "verdict": verdict, "delta_P": delta})
+    return out
+
+
+def _rejected(loaded: Sequence[LearningRun]) -> list[Doc]:
+    """What the learning runs tried and did not keep."""
+    out = []
+    for r in loaded:
+        for kind, tried, kept in (("candidates", "candidates", "promoted"), ("skills", "skills", "validated")):
+            states = [x["status"] for x in r.bundle.records(tried)]
+            if states:
+                out.append({"run": r.id, "kind": kind, "tried": len(states), "kept": states.count(kept)})
+    return out
 
 
 def _pct(x: float | None) -> str:
@@ -402,6 +465,23 @@ def render(doc: Doc) -> str:
         lines.append(
             f"* `{r['experiment_id']}`: {curve}; {r['runs']} runs, {r['environment_faults']} environment faults"
         )
-        for d in r["deviations"]:
-            lines.append(f"  * deviation: environment changed in {', '.join(d['changed'])}: {d['reason']}")
+    lines += ["", "## Null and negative results", ""]
+    verdicts = {
+        "no_difference_shown": "no difference shown. That is not evidence that the arms are equal",
+        "worse": "the treatment is significantly **worse**",
+        "not_decided": "not decided: the planned tests need every run and at least two seeds",
+    }
+    for n in doc["null_results"]:
+        lines.append(f"* {n['contrast_id']}: {verdicts[n['verdict']]}. Difference {_range(n['delta_P'])}.")
+    if not doc["null_results"]:
+        lines.append(
+            "* None: every primary contrast is a significant gain." if doc["primary"] else "* No primary contrast."
+        )
+    for t in doc["tried_and_kept"]:
+        lines.append(f"* `{t['run']}` kept {t['kept']} of {t['tried']} {t['kind']} it tried.")
+    lines += ["", "## Deviations from the plan", ""]
+    for d in doc["deviations"]:
+        lines.append(f"* {d['kind'].replace('_', ' ')} ({', '.join(f'`{r}`' for r in d['runs'])}): {d['detail']}")
+    if not doc["deviations"]:
+        lines.append("* None found in the records.")
     return "\n".join(lines) + "\n"

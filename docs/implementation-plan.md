@@ -710,8 +710,8 @@ minutes per run, one at a time. Improver and extractor calls are small and left 
 
 **Not done / known limitations:**
 * EvoBench v1 has a first batch of 20 tasks (`benchmarks/evobench-hard/`, with a selection split). gpt-6-luna solved 8 of 20 in
-  one run each, for $0.0046 per run. A fifth of its steps were lost to tool calls without the required rationale; whether
-  the initial agent should prevent that is open (see the benchmark's README). The pilot benchmark is at ceiling and has no selection split, so it can measure nothing.
+  one run each, for $0.0046 per run. A fifth of its steps were lost to edits without the required rationale. The initial
+  agent now states that rule more clearly (ADR-030), so the check has to be repeated. The pilot benchmark is at ceiling and has no selection split, so it can measure nothing.
 * Fixed after the M8 offline part (ADR-028): a benchmark's identity now also covers the task statements and the sealed
   bundles. The pilot keeps its old hash and can only be used for pilots.
 * Ablation A3 cannot run, and off-policy estimates for H3 are not computed (ADR-027).

@@ -66,7 +66,8 @@ The tasks were drafted by Claude Opus 5.6. If the task model is from the same fa
 
 ## Difficulty check (2026-12-30)
 
-One attempt per task with `gpt-6-luna` and the plain agent (`configs/harness/v0.yaml`, no learning), graded with the hidden
+One attempt per task with `gpt-6-luna` and the plain agent of that time (now
+`configs/harness/v0-pilot.yaml`, no learning), graded with the hidden
 tests. Limits per run: 40 steps, 400,000 tokens, 900 s, $0.05. All 20 runs cost $0.091 in total, at the unverified prices of
 the model config.
 
@@ -83,6 +84,6 @@ the model config.
   (`mergekit-apply-tests`) the token limit.
 * **94 of 495 steps (19%) were lost to one mistake**: the model called a tool without the required `rationale`, and the
   refused call used up a step. In five of the runs that hit the step limit it cost 9 to 13 steps. So part of the measured
-  difficulty is the tool format, not the task. It should be decided before a real study whether the initial agent
-  states this rule more clearly; a learner that only fixes it would look better than it is.
+  difficulty is the tool format, not the task. All 94 calls were edits. The initial agent now states the rule more clearly
+  (ADR-030), so these results are out of date and the check has to be repeated before a study.
 * The other five failures finished normally with passing visible tests and failing hidden tests, as the tasks intend.

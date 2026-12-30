@@ -16,6 +16,7 @@ Status values: Proposed → Accepted / Rejected / Superseded.
 * ADR-027: **Accepted** (M8 experiment manager and analysis, 2026-12-30; approved with the merge).
 * ADR-028: **Accepted** (benchmark identity, 2026-12-30; approved with the merge). Amends ADR-018.
 * ADR-029: **Proposed** (M9 API and dashboard, 2026-12-30).
+* ADR-030: **Accepted** (clearer rationale rule in the initial agent, 2026-12-30; decided by the user).
 
 ---
 
@@ -675,3 +676,18 @@ data remain in the database and in exports of its completed runs. The blinding p
 whoever has the database password can still read everything. Live updates poll the database once a second, so a hidden
 browser tab closes its connection (a browser allows six per host). There are no user accounts; the audit log names the
 database login, not a person.
+
+## ADR-030 The initial agent states the rationale rule where it is broken
+**Context.** Every tool call needs a `rationale` (ADR-015); one without it is refused and uses up a step. In the difficulty
+check of `evobench-hard` this cost 94 of 495 steps. All 94 were edits: `apply_edit` lacked it in 89 of 224 calls and
+`write_file` in 5 of 10, every other tool in none. The old instructions named the rule once, in general terms. A learner
+that only fixed this would look better than it is.
+
+**Decision.** `configs/harness/v0.yaml` now says that the argument is required on every call, names the two edit tools,
+and says what a refused call costs. The descriptions of those two tools repeat it, through the existing `tools.guidance`
+field. Nothing else changed: the runtime still refuses such calls, for every arm alike.
+
+**Consequences.** The initial agent has a new content hash, and the example configs refer to it. The pilots' agent stays
+in `v0-pilot.yaml`, because recorded runs and `configs/experiments/pilot/` refer to its hash. The measured difficulty (8 of
+20) belongs to the old agent and must be measured again. Whether the new wording works is not yet measured: that needs
+a real model.

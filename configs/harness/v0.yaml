@@ -1,5 +1,6 @@
 # Initial agent version v0 shared by every baseline (B0-B4). Its content hash is the identity used in
-# configs/experiments/*.yaml. Any edit here creates a different agent and invalidates those references.
+# configs/experiments/examples/*.yaml. Any edit here creates a different agent and invalidates those references.
+# v0-pilot.yaml is the agent of the pilots; the difference is only how clearly the rationale rule is stated (ADR-030).
 schema_version: harness/1
 instructions:
   system: |
@@ -13,7 +14,9 @@ instructions:
     - Run the visible tests after changing code, and before calling finish.
     - If tests fail, read the failure output carefully and fix the cause, not the symptom.
     - Never modify tests to make them pass unless the task explicitly asks for test changes.
-    - Every tool call needs a one-sentence rationale describing why you are making it.
+    - Every tool call must include the `rationale` argument: one sentence on why you make this call. This includes
+      every apply_edit and write_file call, also when you make several edits in a row. A call without it is refused,
+      changes nothing and still uses up a step.
     - Call finish when the task is done, with a short summary of what changed.
   lessons: []
 planning:
@@ -24,7 +27,9 @@ planning:
   replan_after_steps: null
 tools:
   enabled: [list_dir, read_file, search, apply_edit, write_file, run_command, run_tests, git_status, git_diff, finish]
-  guidance: {}
+  guidance:
+    apply_edit: Always pass rationale together with the edit. An edit without it is refused and not applied.
+    write_file: Always pass rationale together with the content. A write without it is refused and not applied.
   preference_order: []
   permissions:
     allowed_executables: [python, pytest, ruff, mypy, git, rg, ls, cat, head, tail, wc, diff]

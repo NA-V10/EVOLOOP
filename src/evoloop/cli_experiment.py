@@ -5,6 +5,8 @@
     evoloop experiment run --study study.yaml --config b0.yaml ... --split SPLIT             run, or resume
     evoloop experiment export --experiment ID                                                one bundle per experiment
     evoloop experiment report --bundle DIR ... --out DIR                                     every number, from bundles
+    evoloop experiment package --bundle DIR ... --out DIR                                    data, report and code
+    evoloop experiment verify --package DIR                                                  recompute all of it
 
 ``plan`` freezes the configurations, the split, the learning settings and the analysis. Commit the file before running:
 ``run`` refuses a study file that is not committed, and a working tree with changes, because the code version is part of
@@ -20,7 +22,6 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import json
 import os
 import platform
 import subprocess
@@ -44,10 +45,11 @@ from evoloop.contracts.task import TaskSpec
 from evoloop.evaluation.sealed.grading import load_lock
 from evoloop.evaluation.sealed.pilot import SealedGrader
 from evoloop.evolution.harness_store import HarnessStore
-from evoloop.experiments.analysis import analyse, render
+from evoloop.experiments.analysis import analyse
 from evoloop.experiments.catalog import ConfigCatalog, load_yaml_contract
 from evoloop.experiments.export import Bundle, export_experiment
 from evoloop.experiments.manager import ApprovalRequiredError, ExperimentManager
+from evoloop.experiments.package import build_package, verify_package, write_report
 from evoloop.experiments.setup import ExperimentError, LearningSettings, PilotSplit, Services
 from evoloop.memory.embedding import HashingEmbedder
 from evoloop.memory.store import MemoryStore
@@ -350,10 +352,28 @@ async def _export(args: argparse.Namespace) -> dict[str, object]:
 def _report(args: argparse.Namespace) -> dict[str, object]:
     doc = analyse([Bundle(Path(b)) for b in args.bundle])
     out = Path(args.out)
-    out.mkdir(parents=True, exist_ok=True)
-    (out / "report.json").write_text(json.dumps(doc, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
-    (out / "report.md").write_text(render(doc), encoding="utf-8", newline="\n")
+    write_report(doc, out)
     return {"report": str(out / "report.md"), "study": doc["study"], "missing_runs": doc["missing_runs"]}
+
+
+def source_archive() -> tuple[bytes, str]:
+    """The committed source tree as a tar file, and its commit. Refuses uncommitted changes: they would be missing."""
+    if changed := _git("status", "--porcelain"):
+        raise ExperimentError(f"the working tree has uncommitted changes; commit them first:\n{changed[:500]}")
+    top, commit = _git("rev-parse", "--show-toplevel"), _git("rev-parse", "HEAD")
+    # without the settings, git on Windows would put CRLF line ends into the archive
+    argv = ["git", "-C", top, "-c", "core.autocrlf=false", "-c", "core.eol=lf", "archive", "--format=tar", commit]
+    done = subprocess.run(argv, capture_output=True, check=False, timeout=120)  # noqa: S603 - fixed argv
+    if done.returncode != 0:
+        raise ExperimentError(f"git archive failed: {done.stderr.decode(errors='replace').strip()[:300]}")
+    return done.stdout, commit
+
+
+def _package(args: argparse.Namespace) -> dict[str, object]:
+    source, commit = source_archive()
+    out = Path(args.out)
+    package = build_package([Path(b) for b in args.bundle], source, commit, out, Redactor.from_environment())
+    return {"package": str(out), **package}
 
 
 async def experiment_command(args: argparse.Namespace) -> dict[str, object]:
@@ -363,11 +383,15 @@ async def experiment_command(args: argparse.Namespace) -> dict[str, object]:
         return await _run(args)
     if args.experiment_command == "export":
         return await _export(args)
+    if args.experiment_command == "package":
+        return _package(args)
+    if args.experiment_command == "verify":
+        return verify_package(Path(args.package))
     return _report(args)
 
 
 def add_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
-    ex = sub.add_parser("experiment", help="studies: plan, run or resume, export, report (M8)")
+    ex = sub.add_parser("experiment", help="studies: plan, run or resume, export, report, package, verify (M8, M10)")
     exs = ex.add_subparsers(dest="experiment_command", required=True)
 
     def inputs(p: argparse.ArgumentParser, configs: bool = True) -> None:
@@ -403,3 +427,12 @@ def add_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> Non
     rp = exs.add_parser("report", help="recompute every reported number of a study from its bundles")
     rp.add_argument("--bundle", action="append", required=True, help="bundle directory (repeatable)")
     rp.add_argument("--out", required=True)
+
+    pk = exs.add_parser(
+        "package", help="put a study's bundles, report and source code into one folder others can check"
+    )
+    pk.add_argument("--bundle", action="append", required=True, help="bundle directory (repeatable)")
+    pk.add_argument("--out", required=True, help="folder to create")
+
+    vf = exs.add_parser("verify", help="recompute everything in a package (needs no database, Docker or API key)")
+    vf.add_argument("--package", required=True, help="package directory")

@@ -5,7 +5,6 @@ in ``test_experiment_resume.py``."""
 from __future__ import annotations
 
 import asyncio
-import hashlib
 import json
 import secrets
 import shutil
@@ -21,12 +20,15 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 import evoloop.experiments.analysis as analysis_module
+from evoloop.cli import main
 from evoloop.db.engine import make_engine
 from evoloop.db.settings import EVAL_ROLE, LEARNER_ROLE, DbSettings
 from evoloop.evaluation.sealed.pilot import sealed_trajectory_store
 from evoloop.experiments.analysis import analyse, render
-from evoloop.experiments.export import SUMS, Bundle, export_experiment
+from evoloop.experiments.audit import audit
+from evoloop.experiments.export import SUMS, Bundle, checksums, export_experiment
 from evoloop.experiments.overlay import with_skills
+from evoloop.experiments.package import build_package, verify_package
 from evoloop.experiments.setup import ExperimentError
 from evoloop.memory.skills import SkillStore
 from evoloop.registry.store import PostgresRegistry
@@ -393,17 +395,19 @@ def test_an_incomplete_or_mixed_set_of_bundles_never_yields_significance(study: 
         analyse([])
 
 
+def resigned(root: Path) -> Bundle:
+    (root / SUMS).write_text(checksums(root), encoding="utf-8", newline="\n")
+    return Bundle(root)
+
+
 def as_seed(source: Path, out: Path, seed: int, plan: dict[str, Any]) -> Bundle:
-    """The same bundle as if it were the run of another seed (re-signed, so it verifies)."""
+    """The same bundle as if it were the run of another seed (with new checksums, so it verifies)."""
     root = out / f"{source.name}-{seed}"
     shutil.copytree(source, root)
     manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
     manifest["experiment"] |= {"id": root.name, "seed": seed, "plan": plan}
     (root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
-    files = sorted(p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file() and p.name != SUMS)
-    lines = [f"{hashlib.sha256((root / f).read_bytes()).hexdigest()}  {f}\n" for f in files]
-    (root / SUMS).write_text("".join(lines), encoding="utf-8", newline="\n")
-    return Bundle(root)
+    return resigned(root)
 
 
 def test_significance_needs_several_seeds_and_both_tests(
@@ -426,8 +430,18 @@ def test_significance_needs_several_seeds_and_both_tests(
     c = verdict()
     assert c["seeds"] == list(seeds) and c["delta_P"]["n_seeds"] == 4
     assert (c["p_runs_holm"], c["p_holm"], c["significant"]) == (0.0, 0.5, False)
+    (null,) = analyse(bundles)["null_results"]
+    assert null["verdict"] == "no_difference_shown" and "not evidence that the arms are equal" in render(
+        analyse(bundles)
+    )
     monkeypatch.setattr(analysis_module, "paired_permutation", lambda *_, **__: 0.001)
     assert verdict()["significant"] is True
+    assert analyse(bundles)["null_results"] == [] and "every primary contrast is a significant gain" in render(
+        analyse(bundles)
+    )
+    swapped = plan | {"primary": [{"contrast_id": "B0-B4", "treatment": "B0", "control": "B4"}]}
+    against = [as_seed(b.root, tmp_path / "swapped", b.manifest["experiment"]["seed"], swapped) for b in bundles]
+    assert [n["verdict"] for n in analyse(against)["null_results"]] == ["worse"]
     monkeypatch.setattr(analysis_module, "runs_t_test", lambda _: 0.2)  # tasks agree, runs do not
     assert verdict()["significant"] is False
     last = bundles.pop()
@@ -440,3 +454,227 @@ def test_significance_needs_several_seeds_and_both_tests(
     (last.root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
     with pytest.raises(ExperimentError, match="not measured on the same test tasks"):
         analyse([*bundles, as_seed(last.root, tmp_path, 8, plan)])
+
+
+def test_deviations_are_found_in_the_records(study: Finished, tmp_path: Path) -> None:
+    assert analyse([Bundle(study.bundles[a]) for a in ARMS])["deviations"] == []
+
+    def change(records: dict[str, Any]) -> None:
+        records["manifest"]["experiment"]["environment"]["agent_image_id"] = "another"
+        records["manifest"]["deviations"] = [{"changed": ["code_commit"], "reason": "a crash fix", "step": "x"}]
+        records["manifest"]["models_reported"] = ["scripted-2"]
+        for s in records["steps"]:
+            if s["key"] == "g2/start":
+                s["payload"] |= {"learn": False, "stopped": "learning budget spent"}
+        evaluation = records["results"][0]["payload"]["evaluations"][0]
+        evaluation |= {"attribution": "environment", "passed": False, "outcome": "env_error"}
+        extra = next(t for t in records["trajectories"] if t["purpose"] == "test_eval")
+        records["trajectories"].append(extra | {"id": "repeated"})
+
+    bundles = [Bundle(study.bundles["B0"]), edited(study.bundles["B2"], tmp_path, change)]
+    doc = analyse(bundles)
+    found = {d["kind"]: d for d in doc["deviations"]}
+    assert set(found) == {
+        "missing_run",
+        "environment_differs",
+        "environment_changed",
+        "learning_stopped",
+        "ungraded_tests",
+        "unused_test_runs",
+        "model_changed",
+    }
+    assert [d["runs"] for d in doc["deviations"] if d["kind"] == "missing_run"] == [["b1-s3"], ["b3-s3"], ["b4-s3"]]
+    assert "agent_image_id" in found["environment_differs"]["detail"]
+    text = render(doc)
+    assert "a crash fix" in text and "learning budget spent" in text and "scripted-2" in text
+
+
+# ---------------------------------------------------------------------------------------------- audit and package
+
+
+def edited(source: Path, out: Path, change: Callable[[dict[str, Any]], None]) -> Bundle:
+    """A copy of a bundle with changed records and new, valid checksums: what a careful forger would hand over."""
+    root = out / source.name
+    shutil.copytree(source, root)
+    paths = {p.stem: p for p in root.glob("*.jsonl")}
+    records: dict[str, Any] = {k: [json.loads(x) for x in p.read_text("utf-8").splitlines()] for k, p in paths.items()}
+    records["manifest"] = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+    change(records)
+    manifest = records.pop("manifest")
+    manifest["counts"] = {k: len(v) for k, v in records.items()}
+    (root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    for k, p in paths.items():
+        p.write_text("".join(json.dumps(r) + "\n" for r in records[k]), encoding="utf-8", newline="\n")
+    return resigned(root)
+
+
+def fail_task(evaluation: dict[str, Any]) -> None:
+    """A different grade that is consistent in itself."""
+    evaluation |= {"passed": False, "hidden_tests": evaluation["hidden_tests"] | {"failed": 1}}
+
+
+def _passed(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    return next(r["payload"] for r in rows if r["payload"]["passed"])
+
+
+def _of_kind(rows: list[dict[str, Any]], kind: str) -> dict[str, Any]:
+    return next(r for r in rows if r["kind"] == kind)
+
+
+FORGERIES: dict[str, tuple[str, Callable[[dict[str, Any]], Any]]] = {
+    "a cheaper run": ("runs", lambda r: r["trajectories"][0].update(cost_usd=0.0)),
+    "fewer tokens": ("runs", lambda r: r["trajectories"][0].update(tokens_prompt=1)),
+    "a dropped event": ("runs", lambda r: r["events"].pop(50)),
+    "a changed test grade": ("checkpoints", lambda r: fail_task(r["results"][2]["payload"]["evaluations"][0])),
+    "a result from another task's run": (
+        "checkpoints",
+        lambda r: r["results"][2]["payload"]["evaluations"][0].update(
+            trajectory_id=r["results"][2]["payload"]["evaluations"][1]["trajectory_id"]
+        ),
+    ),
+    "a result credited to another agent": (
+        "checkpoints",
+        lambda r: r["results"][0]["payload"].update(agent_version_hash=r["results"][2]["agent_version_hash"]),
+    ),
+    "a missing checkpoint": ("checkpoints", lambda r: r["results"].pop(1)),
+    "a changed selection grade": ("comparisons", lambda r: fail_task(_passed(r["evaluations"]))),
+    "a better comparison": (
+        "comparisons",
+        lambda r: next(c for c in r["comparisons"] if c["payload"]["paired_diff"] < 0)["payload"].update(
+            parent_success=0.0, child_success=0.0, paired_diff=0.0, ci_low=0.0, ci_high=0.0
+        ),
+    ),
+    "a reversed decision": (
+        "comparisons",
+        lambda r: next(c for c in r["comparisons"] if c["decision"] == "promote")["payload"].update(decision="reject"),
+    ),
+    "a higher reward": (
+        "rewards",
+        lambda r: r["rewards"][0]["payload"].update(
+            reward=1.0, components=r["rewards"][0]["payload"]["components"] | {"clipped": 1.0}
+        ),
+    ),
+    "a hidden reward": ("rewards", lambda r: r["rewards"].pop()),
+    "another patch": (
+        "patches",
+        lambda r: r["candidates"][0]["payload"]["patch"]["ops"][0].update(value="something else"),
+    ),
+    "a hidden rejection": ("promotions", lambda r: r["promotions"].remove(_of_kind(r["promotions"], "reject"))),
+    "a hidden training run": (
+        "runs",
+        lambda r: r["trajectories"].remove(next(t for t in r["trajectories"] if t["purpose"] == "train")),
+    ),
+    "a hidden candidate": ("patches", lambda r: r["candidates"].pop()),
+    "a hidden promotion": ("promotions", lambda r: r["promotions"].remove(_of_kind(r["promotions"], "promote"))),
+    "a choice with other odds": (
+        "policy",
+        lambda r: r["choices"][0]["payload"].update(
+            propensity=0.5, arm_propensities=dict.fromkeys(r["choices"][0]["payload"]["arm_propensities"], 0.5)
+        ),
+    ),
+    "a choice with another random seed": ("policy", lambda r: r["choices"][0]["payload"].update(rng_seed=1)),
+    "a policy that learned from another value": ("policy", lambda r: r["rewards"][0].update(reward=0.25)),
+    "a policy version left out": ("policy", lambda r: r["policies"].remove(_of_kind(r["policies"], "update"))),
+    "a changed agent": (
+        "identities",
+        lambda r: r["agent_versions"][0]["harness_bundle"]["instructions"].update(system="cheat"),
+    ),
+    "contrasts chosen afterwards": (
+        "identities",
+        lambda r: r["manifest"]["experiment"]["plan"].update(primary=[]),
+    ),
+    "a softer promotion rule": (
+        "identities",
+        lambda r: r["manifest"]["experiment"]["config"]["promotion"].update(delta_min=0.0),
+    ),
+}
+
+
+def test_the_audit_recomputes_every_bundle_without_a_false_alarm(study: Finished) -> None:
+    audits = {a: audit(Bundle(study.bundles[a])) for a in ARMS}
+    assert [p for a in audits.values() for p in a["problems"]] == []
+    kinds = {"identities", "runs", "checkpoints", "patches", "comparisons", "promotions", "rewards", "policy"}
+    assert set(audits["B4"]["checked"]) == kinds and all(a["uncited_test_runs"] == 0 for a in audits.values())
+
+
+@pytest.mark.parametrize("name", FORGERIES)
+def test_a_forged_record_is_found_although_every_checksum_is_right(study: Finished, tmp_path: Path, name: str) -> None:
+    kind, change = FORGERIES[name]
+    problems = audit(edited(study.bundles["B4"], tmp_path, change))["problems"]
+    assert any(p.startswith(kind) for p in problems), problems
+
+
+def test_the_audit_reports_unreadable_records_instead_of_failing(study: Finished, tmp_path: Path) -> None:
+    bundle = edited(study.bundles["B4"], tmp_path, lambda r: r["evaluations"][0]["payload"].pop("task_id"))
+    assert audit(bundle)["problems"][0].startswith("unreadable records")
+
+
+def packaged(study: Finished, out: Path) -> Path:
+    build_package([study.bundles[a] for a in ARMS], b"the source", "c" * 40, out, Redactor(()))
+    return out
+
+
+def test_a_package_verifies_anywhere_and_names_what_it_holds(study: Finished, tmp_path: Path) -> None:
+    root = packaged(study, tmp_path / "package")
+    moved = root.rename(tmp_path / "elsewhere")
+    found = verify_package(moved)
+    assert found["verified"] and found["report"] == "identical" and found["experiments"] == [eid(a) for a in ARMS]
+    package = json.loads((moved / "PACKAGE.json").read_text(encoding="utf-8"))
+    assert package["report_commit"] == "c" * 40 and package["run_commits"] == ["0" * 40]
+    text = "".join(p.read_text(encoding="utf-8") for p in moved.rglob("*") if p.is_file())
+    assert "SECRET-HIDDEN-TEST-OUTPUT" not in text
+    assert main(["experiment", "verify", "--package", str(moved)]) == 0
+    (moved / "report" / "report.md").write_text("better", encoding="utf-8")
+    assert main(["experiment", "verify", "--package", str(moved)]) == 2
+
+
+def _number(root: Path) -> None:
+    path = root / "report" / "report.json"
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    doc["arms"][0]["P_final"]["estimate"] += 0.01
+    path.write_text(json.dumps(doc), encoding="utf-8")
+
+
+def _forged_bundle(root: Path) -> None:
+    b0 = root / "bundles" / eid("B0")
+    path = b0 / "trajectories.jsonl"
+    path.write_text(path.read_text(encoding="utf-8").replace('"tokens_prompt": ', '"tokens_prompt": 1'), "utf-8")
+    package = json.loads((root / "PACKAGE.json").read_text(encoding="utf-8"))
+    package["bundles"][eid("B0")] = resigned(b0).digest
+    (root / "PACKAGE.json").write_text(json.dumps(package), encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("change", "error"),
+    [
+        (_number, "report does not follow"),
+        (lambda r: (r / "report" / "report.md").write_text("better", encoding="utf-8"), "tables in report.md"),
+        (lambda r: (r / "source.tar").write_bytes(b"other code"), "source archive is not the one"),
+        (lambda r: shutil.rmtree(r / "bundles" / eid("B1")), "bundles are not the ones"),
+        (_forged_bundle, "do not follow from the data"),
+        (lambda r: (r / "source.tar").unlink(), "not a complete package"),
+    ],
+)
+def test_a_changed_package_is_refused_although_its_checksums_are_right(
+    study: Finished, tmp_path: Path, change: Callable[[Path], Any], error: str
+) -> None:
+    root = packaged(study, tmp_path / "package")
+    change(root)
+    with pytest.raises(ExperimentError, match=r"changed after|files differ"):
+        verify_package(root)
+    (root / SUMS).write_text(checksums(root), encoding="utf-8", newline="\n")
+    with pytest.raises(ExperimentError, match=error):
+        verify_package(root)
+
+
+def test_a_package_that_would_not_verify_is_never_written(study: Finished, tmp_path: Path) -> None:
+    out = tmp_path / "package"
+    forged = edited(study.bundles["B4"], tmp_path / "forged", FORGERIES["a higher reward"][1])
+    with pytest.raises(ExperimentError, match="do not follow from the data"):
+        build_package([forged.root], b"source", "c", out, Redactor(()))
+    with pytest.raises(ExperimentError, match="value of a secret"):
+        build_package([study.bundles["B4"]], b"key = hunter2-hunter2", "c", out, Redactor(("hunter2-hunter2",)))
+    assert not out.exists() and not list(tmp_path.glob("*.partial"))
+    packaged(study, out)
+    with pytest.raises(ExperimentError, match="never overwritten"):
+        packaged(study, out)

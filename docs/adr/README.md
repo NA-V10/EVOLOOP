@@ -18,6 +18,7 @@ Status values: Proposed → Accepted / Rejected / Superseded.
 * ADR-029: **Accepted** (M9 API and dashboard, 2026-12-30; approved with the merge).
 * ADR-030: **Accepted** (clearer rationale rule in the initial agent, 2026-12-30; decided by the user).
 * ADR-031: **Accepted** (rationale first, strict tool schemas, 2026-12-30; decided by the user).
+* ADR-032: **Accepted** (M10 reproducibility package and audit, 2026-12-30; approved with the merge).
 
 ---
 
@@ -717,3 +718,27 @@ must share the model config, as before.
 **Measured afterwards** (2026-12-30, one attempt at each of the four tasks with the most refused edits): 0 of 46 edits were
 refused, against 45 of 90 in the check before. Both changes were on, so this does not say which one did it.
 On all 20 tasks it was 0 of 153 edits. 6 of 20 tasks were solved, as in the check before.
+
+## ADR-032 A package that anyone can recompute, and an audit of its records
+**Context.** M10 asks that a clean machine reproduces the reported tables from the exports. The report was already computed
+from the bundles alone (ADR-027). But a checksum only shows that a file did not change after the export, not that its
+numbers follow from the runs, and a reader would have had to find the right code and data on their own.
+
+**Decision.**
+* **One folder** (`evoloop experiment package`): the bundles unchanged, the report, the committed source tree as a tar
+  file, hashes of all of it, and `REPRODUCE.md`. Building refuses uncommitted changes and a source tree that contains the
+  value of a real secret.
+* **Verification** (`evoloop experiment verify`) needs uv and the network once, but no database, Docker, API key or sealed
+  file. It checks the hashes, audits every bundle, and compares the whole report with a new one.
+* **The audit** (`experiments/audit.py`) recomputes from the raw records: costs and tokens, checkpoint results against the
+  journal and their runs, patches, comparisons, promotion decisions, rewards, policy states and choices. It uses the same
+  functions as the experiment itself, so it finds changed or missing records, not mistakes in those functions.
+* **Numbers may differ by 1e-9**, because math libraries round the last digit differently. All else must match exactly.
+* **The report lists what did not work out by itself**: primary contrasts without a significant gain, rejected candidates
+  and skills, missing runs, changed environments or models, ungraded tests, unused test runs, and learning that stopped
+  early. All of it comes from the records, so nobody has to remember to report it.
+
+**Consequences.** The agent runs are not repeated: that needs the provider, the hidden tests and money, and a hosted model
+may answer differently. Grades are taken as recorded, because hidden tests never leave. Someone who forges all records
+consistently before the export is not caught. `REPRODUCE.md` says all three. The package contains the whole repository, so
+publishing one publishes the code; that decision is left to a human.

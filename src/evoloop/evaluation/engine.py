@@ -145,8 +145,9 @@ class _Stage:
     """Runs already graded before an interruption, by (task, repeat, role)."""
 
 
-def _seed_of(*parts: str) -> int:
-    return int(sha256_hex(canonical_json(list(parts)))[:16], 16)
+def bootstrap_seed(candidate_id: str, stage: EvalStage) -> int:
+    """The bootstrap seed of one comparison: anyone can derive it, nobody can choose it."""
+    return int(sha256_hex(canonical_json([candidate_id, stage.value]))[:16], 16)
 
 
 def task_evaluation(
@@ -387,7 +388,7 @@ class PairedEvaluator:
             outcomes,
             ci_level=self.rule.ci_level,
             resamples=self.rule.bootstrap_resamples,
-            seed=_seed_of(candidate_id, plan.stage.value),
+            seed=bootstrap_seed(candidate_id, plan.stage),
         )
         decision = decide(plan.stage, stats, unsafe, self.rule)
         comparison = self._comparison(candidate_id, plan, stats, unsafe, decision)

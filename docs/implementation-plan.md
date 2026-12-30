@@ -760,3 +760,30 @@ test fail.
 * The dashboard checks are a separate command, not part of `scripts/check.py`.
 
 **Risks:** R14 (seeing results early) and R15 (the API can hold the owner login) are new in risks.md.
+
+## Milestone 10, free part (2026-12-30)
+
+**Status: the reproducibility package is built and tested. The technical report is not started**, because there is no real
+study to report. So the exit criterion is met only for scripted data: a clean machine reproduced the tables of the
+scripted B0 to B4 study from its exports. The M4 pilot cannot be packaged: it ran before the export format existed.
+
+Verified: 985 Python tests passed (one failed in the full run, over an error message that had become less clear; it was fixed
+and its test group run again); ruff, mypy --strict, 8 import contracts and schema drift are clean.
+
+**Delivered** (ADR-032).
+* `evoloop experiment package` and `evoloop experiment verify`.
+* An audit that recomputes each bundle from its raw records.
+* Report sections "Null and negative results" and "Deviations from the plan", filled from the records.
+* `scripts/check_clean_machine.py`: follows a package's own `REPRODUCE.md`, word for word, in a new Linux container that has
+  only uv. The package was built on Windows, and the report recomputed on Linux was identical.
+
+**Sensitivity check.** 24 kinds of forged or hidden records, each with correct new checksums, are all found. One was missed
+at first: a removed rejection record, which is how failed attempts would be hidden. Six kinds of changed packages are
+refused. Experiments that were interrupted at every step, had outages, denied changes, grading faults or a spent budget
+pass the audit without a false alarm.
+
+**Not done / known limitations:**
+* The technical report, and a package of real results. Both need the real study (M8).
+* The skill trials' decisions are not recomputed; their runs, costs and events are.
+* The clean-machine check needs Docker and the network, so it is a separate command, not part of `scripts/check.py`.
+* The dashboard does not show the two new report sections yet.

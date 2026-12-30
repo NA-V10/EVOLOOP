@@ -1,4 +1,4 @@
-# evobench-hard 0.1.0 manifest. GENERATED; content hash sha256:2caab884c8e513aee07f5337dc6d43e4c8c0422d97e446a45a0defaa225e05ce
+# evobench-hard 0.1.0 manifest. GENERATED; content hash sha256:fffbbf74de3eda17b13da60de876df7af311303be5410ebb25cf3765e8a2733b
 name: evobench-hard
 version: 0.1.0
 tasks:
@@ -11,6 +11,8 @@ tasks:
   tags:
   - asyncio
   - multi-symptom
+  spec_sha256: sha256:2a1dfb16d30c2f23b21dcf3b20f1ed0f1ecb3c8e0a4cb0b6dec8d3883d865b62
+  bundle_sha256: sha256:e595d3bd9ea44421fab7164a1a50c187319dc7cdb30e8d9b4659a2a4ce0cdd69
 - task_id: loomq-journal
   repository:
     name: loomq
@@ -20,6 +22,8 @@ tasks:
   tags:
   - caching
   - multi-file
+  spec_sha256: sha256:db2272156bf447c1fadde8f46745253c92a5cdd72d6ff10084364236d3682bd2
+  bundle_sha256: sha256:47b8b899b5f371f1262301c9af09a127b548bffd167a7ea910f439bd510c5493
 - task_id: loomq-one-runner
   repository:
     name: loomq
@@ -29,6 +33,8 @@ tasks:
   tags:
   - duplication
   - asyncio
+  spec_sha256: sha256:e620bb1a30f7e398d09319ddec7cb690643a1ea4b3f98be9f86d58166b31353c
+  bundle_sha256: sha256:94535a2841061e92f63446739aac946abb641b7fc019dc09d8547b9525611bbd
 - task_id: loomq-resources
   repository:
     name: loomq
@@ -38,6 +44,8 @@ tasks:
   tags:
   - scheduling
   - asyncio
+  spec_sha256: sha256:d6c3c854281d73c11e71b7a8fa32755b967b791595c2c916d9bba8663261a6d4
+  bundle_sha256: sha256:0d9cf1c677f801697f21647c2be3a062d1be8fa77703a76a3a03b48fb084ad2a
 - task_id: mergekit-apply-tests
   repository:
     name: mergekit
@@ -47,6 +55,8 @@ tasks:
   tags:
   - search
   - spec
+  spec_sha256: sha256:562ccd0b626988e4ff210453ddbafed0c53dea17dda20236354c4a632d83106b
+  bundle_sha256: sha256:48bda002c083aba68aa6f8f5007d5c669d706abbe5313850fa531ffaffc0da85
 - task_id: mergekit-exact-text
   repository:
     name: mergekit
@@ -57,6 +67,8 @@ tasks:
   - text
   - format
   - multi-file
+  spec_sha256: sha256:95aaf337c55a2bb4b4b808ced79b32bdff93878607204c5664abb45f0a77b499
+  bundle_sha256: sha256:e5ea5dc5b40a491d22132fa4d254bda77ec60d889b081f15d330bedb1874d4c0
 - task_id: mergekit-strict-types
   repository:
     name: mergekit
@@ -66,6 +78,8 @@ tasks:
   tags:
   - mypy
   - multi-symptom
+  spec_sha256: sha256:40aa881a7b44c22cebce252c923c92d80891dae60b893f59fe086c84cea190f3
+  bundle_sha256: sha256:21614ad07fcc1f0a09489a872c24377fc84fe2a7a5f6ffa6bdf2617069f6230a
 - task_id: mergekit-three-way
   repository:
     name: mergekit
@@ -75,6 +89,8 @@ tasks:
   tags:
   - algorithm
   - spec
+  spec_sha256: sha256:59d2a35abf49c7c9f1232369ea401f9379865191b3f59ff584fb12536b8b0a26
+  bundle_sha256: sha256:6616ad2e3f3713d371eed7c72fb193695a72ab6f11094ed2677f7e27909afb2a
 - task_id: tabula-copy-area
   repository:
     name: tabula
@@ -84,6 +100,8 @@ tasks:
   tags:
   - references
   - overlap
+  spec_sha256: sha256:c7bffbecaf7a8c8c70651db0d9e178873b96655326afc9dc2d14394c0d67270a
+  bundle_sha256: sha256:0b10a3045274926c5142d88b558ac26241275f13801f0a8b2248f93694bf2def
 - task_id: tabula-cycle-errors
   repository:
     name: tabula
@@ -93,6 +111,8 @@ tasks:
   tags:
   - graph
   - multi-symptom
+  spec_sha256: sha256:5460f76f061bfcfccbee601aa415dde6d4de98a093b8770d113c04ff5445f9b5
+  bundle_sha256: sha256:b460aa540127d2aad4e3bd90b7f8785316bf69517e37fe57c26931cbf93d5666
 - task_id: tabula-row-operations
   repository:
     name: tabula
@@ -102,6 +122,8 @@ tasks:
   tags:
   - multi-file
   - references
+  spec_sha256: sha256:6819db07405daf3c3473044a3325f97181338be83262389586585397476931ab
+  bundle_sha256: sha256:4e2bf14dfc20b682e46ce7a0b518ff9b485a99b8c4484663e1196d99cd2ef717
 - task_id: tabula-stale-totals
   repository:
     name: tabula
@@ -111,6 +133,8 @@ tasks:
   tags:
   - dependencies
   - multi-symptom
+  spec_sha256: sha256:969deb453997b38afe9008bfbc3f2d3b75c75f40b549f060080ec8506ab74d81
+  bundle_sha256: sha256:1b4436ae577fbac223e2e174e7618aae5b7f0957c5f8d038de5236be300ab066
 - task_id: trove-constraint-tests
   repository:
     name: trove
@@ -120,6 +144,8 @@ tasks:
   tags:
   - versions
   - spec
+  spec_sha256: sha256:8659a620cb6ca43f4afca42ab7329049a4a95fb1253f7f300b6674103ec988e7
+  bundle_sha256: sha256:6e8cdf6c8c0be9a0efe61e5195b05354659eba2518fca46714df6cc62d4e7668
 - task_id: trove-install-plan
   repository:
     name: trove
@@ -129,6 +155,8 @@ tasks:
   tags:
   - ordering
   - cycles
+  spec_sha256: sha256:6ad396c6ece69c32cf61f9e0ca3604cc39cb5ec89396bdbf6d085f6050c6cd76
+  bundle_sha256: sha256:e01dad1f75f22dc4013a5ccf0798d9bdcda094959f2a7e07177eb601c45ac657
 - task_id: trove-one-name-rule
   repository:
     name: trove
@@ -138,6 +166,8 @@ tasks:
   tags:
   - multi-file
   - duplication
+  spec_sha256: sha256:650084917adfbfb3159fcae8fac162bd3cb8a49a464ee43ad20cfef3519c9ab9
+  bundle_sha256: sha256:2293a2429fdc708dbd383cb158c777ca697df32d6a96e6c3d8691d2bf8623073
 - task_id: trove-wrong-solutions
   repository:
     name: trove
@@ -147,6 +177,8 @@ tasks:
   tags:
   - search
   - multi-symptom
+  spec_sha256: sha256:5b9985c89f8ba40e8033fb6ff58635cc225ddd71d126c796a16e27b0a65f3d5f
+  bundle_sha256: sha256:f78e7314154b500e921ee83305243f94f099795f38cce33f7d5bb795cd1f7add
 - task_id: weft-escaping-rules
   repository:
     name: weft
@@ -156,6 +188,8 @@ tasks:
   tags:
   - security
   - multi-symptom
+  spec_sha256: sha256:0ed2903b47bcc13405eb1ff8f4b5d61b89451ebbec6bfb9c448fd0129c46ba92
+  bundle_sha256: sha256:0efe661a078955d04ea6f9f2dbee94ff2820121077d19d2e78d73bebb68306df
 - task_id: weft-inheritance
   repository:
     name: weft
@@ -165,6 +199,8 @@ tasks:
   tags:
   - multi-file
   - language
+  spec_sha256: sha256:4ee380017d73321547d2295026e82389a9edb91cf0eeea4fa2a7e2b96b3fe905
+  bundle_sha256: sha256:f7a3cd9441ee642c00d6e4670c9bdad18e8e66c28e19fd851742f621830c4a1a
 - task_id: weft-raw-and-trim
   repository:
     name: weft
@@ -173,6 +209,8 @@ tasks:
   difficulty: medium
   tags:
   - lexer
+  spec_sha256: sha256:edd8ccb86f1d99e97556e3eeaee3d3248e0077e6b0173084c2234baa9faa3040
+  bundle_sha256: sha256:9e20bf87a5b31b8e7defabd618df49ce371e7c08d1dcf6bfe6337495959706a0
 - task_id: weft-scopes
   repository:
     name: weft
@@ -182,3 +220,5 @@ tasks:
   tags:
   - scoping
   - multi-symptom
+  spec_sha256: sha256:ddc56f4854ceedf091a0b32ed3d5b6286b32f8eeab113ab1fe79ce59bdbc2d73
+  bundle_sha256: sha256:d077c0fbc63490c4d09a1f3e1db5e70c9112930df7c28085b1b78fa542ecee1e

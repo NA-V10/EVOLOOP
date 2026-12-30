@@ -6,9 +6,9 @@ Only public task metadata appears here. Hidden tests and reference solutions are
 from __future__ import annotations
 
 import math
-from typing import Annotated, Literal, Self
+from typing import Annotated, Any, Literal, Self
 
-from pydantic import Field, StringConstraints, model_validator
+from pydantic import Field, SerializerFunctionWrapHandler, StringConstraints, model_serializer, model_validator
 
 from evoloop.contracts.base import Contract
 from evoloop.contracts.enums import Slice, Split
@@ -24,6 +24,22 @@ class BenchmarkTask(Contract):
     family: Identifier
     difficulty: Literal["easy", "medium", "hard"]
     tags: tuple[Identifier, ...] = ()
+    spec_sha256: ContentHash | None = None
+    """Hash of the task's public spec (``benchmark.identity.spec_digest``)."""
+    bundle_sha256: ContentHash | None = None
+    """Hash of the task's sealed bundle: hidden tests, reference solution and expected test ids."""
+
+    @model_validator(mode="after")
+    def _both_pins_or_none(self) -> Self:
+        if (self.spec_sha256 is None) != (self.bundle_sha256 is None):
+            raise ValueError("spec_sha256 and bundle_sha256 belong together")
+        return self
+
+    @model_serializer(mode="wrap")
+    def _omit_absent_pins(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        """Entries made before the pins existed keep their hash (the evobench-pilot 0.1.0 manifest)."""
+        out: dict[str, Any] = handler(self)
+        return {k: v for k, v in out.items() if v is not None or k not in ("spec_sha256", "bundle_sha256")}
 
 
 class BenchmarkManifest(Contract):
@@ -39,7 +55,14 @@ class BenchmarkManifest(Contract):
         ids = [t.task_id for t in self.tasks]
         if len(ids) != len(set(ids)):
             raise ValueError("duplicate task_id in benchmark manifest")
+        if len({t.spec_sha256 is None for t in self.tasks}) > 1:
+            raise ValueError("either all tasks pin their spec and sealed bundle, or none does")
         return self
+
+    @property
+    def pinned(self) -> bool:
+        """Whether the content hash covers task statements and sealed bundles."""
+        return all(t.spec_sha256 is not None for t in self.tasks)
 
 
 class SplitFractions(Contract):

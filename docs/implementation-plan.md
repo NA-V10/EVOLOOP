@@ -711,9 +711,8 @@ minutes per run, one at a time. Improver and extractor calls are small and left 
 **Not done / known limitations:**
 * EvoBench v1 has a first batch of 20 tasks (`benchmarks/evobench-hard/`, with a selection split). No model has tried them, so
   their difficulty is unknown. The pilot benchmark is at ceiling and has no selection split, so it can measure nothing.
-* A benchmark's identity (the manifest hash) covers task ids, base trees and families, but not the task statements or the
-  sealed bundles. Changing a statement or a hidden test leaves it the same. To be fixed before a version is frozen; the
-  pilot's recorded hash must stay valid.
+* Fixed after the M8 offline part (ADR-028): a benchmark's identity now also covers the task statements and the sealed
+  bundles. The pilot keeps its old hash and can only be used for pilots.
 * Ablation A3 cannot run, and off-policy estimates for H3 are not computed (ADR-027).
 * Arms run one after another unless started side by side, so a model that changes in between would favour one arm.
 * The example configs still have the old settings; nothing was changed before a decision.

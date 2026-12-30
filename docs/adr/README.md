@@ -14,6 +14,7 @@ Status values: Proposed → Accepted / Rejected / Superseded.
 * ADR-025: **Accepted** (M6 evaluation and promotion, 2026-12-27; approved with the M6 merge).
 * ADR-026: **Accepted** (M7 REPO meta-learner, 2026-12-30; approved with the M7 merge).
 * ADR-027: **Accepted** (M8 experiment manager and analysis, 2026-12-30; approved with the merge).
+* ADR-028: **Accepted** (benchmark identity, 2026-12-30; approved with the merge). Amends ADR-018.
 
 ---
 
@@ -620,3 +621,22 @@ status column: an experiment is complete when its journal has the step `complete
 changes in between would favour one arm; the report lists the model ids the provider returned, and the arms of a seed
 should run side by side. Up to three selection pairs can be lost at the start of an outage. Ablation A3 needs improvement
 memory in the candidate generator, which does not exist, and off-policy estimates for H3 are not computed.
+
+## ADR-028 A benchmark's identity covers statements and sealed bundles
+**Context.** Experiments, splits and study plans refer to a benchmark by the content hash of its manifest. The manifest
+listed task ids, base trees, families and difficulty, but not the task statements, the hidden tests or the reference
+solutions. Those could change after a study was registered without changing the identity.
+
+**Decision.**
+* Each manifest entry has two more hashes: `spec_sha256` (the complete public task spec) and `bundle_sha256` (the sealed
+  bundle, the same value as in `sealed.lock.json`). `bench-build` writes them.
+* `check_identity` (`benchmark/identity.py`) compares specs and lock with the manifest. `experiment plan`,
+  `experiment run` and `bench-validate` refuse a benchmark that differs. The grader still checks each bundle against
+  the lock, so the chain is manifest, lock, bundle.
+* The hashes are optional, all or none, and left out of the content hash when absent. `evobench-pilot` 0.1.0 is built
+  without them, so its hash, and every recorded run that refers to it, stays valid.
+* A confirmatory study requires a benchmark that has them.
+
+**Consequences.** Any edit to a task gives the benchmark a new identity, and splits for the old one are refused.
+`evobench-hard` 0.1.0 got a new hash; it is a draft and no run had used it. The identity does not cover the grader or
+its image; the study's environment manifest records those. `run-task`, which is for smoke tests, does not check it.

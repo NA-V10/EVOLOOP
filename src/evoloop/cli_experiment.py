@@ -32,6 +32,7 @@ from urllib.parse import urlsplit
 
 import yaml
 
+from evoloop.benchmark.identity import BenchmarkIdentityError, check_identity
 from evoloop.cli_db import DbCliError, artifact_root, engine_for
 from evoloop.contracts.benchmark import BenchmarkManifest
 from evoloop.contracts.enums import Baseline, Workload
@@ -40,6 +41,7 @@ from evoloop.contracts.model import ModelConfig
 from evoloop.contracts.protocols import ModelProvider
 from evoloop.contracts.study import Contrast, EnvironmentManifest, PlannedRun, StudyPlan
 from evoloop.contracts.task import TaskSpec
+from evoloop.evaluation.sealed.grading import load_lock
 from evoloop.evaluation.sealed.pilot import SealedGrader
 from evoloop.evolution.harness_store import HarnessStore
 from evoloop.experiments.analysis import analyse, render
@@ -133,12 +135,26 @@ def _tasks(path: Path) -> dict[str, TaskSpec]:
 
 
 def _inputs(args: argparse.Namespace) -> tuple[list[ExperimentConfig], PilotSplit, BenchmarkManifest]:
-    manifest = load_yaml_contract(Path(args.public) / "manifest.yaml", BenchmarkManifest)
+    public = Path(args.public)
+    manifest = load_yaml_contract(public / "manifest.yaml", BenchmarkManifest)
+    try:
+        check_identity(manifest, _tasks(public / "tasks.yaml").values(), load_lock(public / "sealed.lock.json"))
+    except BenchmarkIdentityError as exc:
+        raise ExperimentError(str(exc)) from exc
     configs = [load_yaml_contract(Path(p), ExperimentConfig) for p in args.config]
     return configs, PilotSplit.load(Path(args.split), manifest), manifest
 
 
 # ---------------------------------------------------------------------------------------------- plan
+
+
+def require_pinned(kind: str, manifest: BenchmarkManifest) -> None:
+    """A confirmatory study needs a benchmark whose identity covers statements and hidden tests."""
+    if kind == "confirmatory" and not manifest.pinned:
+        raise ExperimentError(
+            f"{manifest.name} {manifest.version} does not pin its task statements and hidden tests, so it can only be "
+            "used for pilots; rebuild it as a new version"
+        )
 
 
 def make_plan(
@@ -175,7 +191,8 @@ def make_plan(
 
 
 def _plan(args: argparse.Namespace) -> dict[str, object]:
-    configs, split, _ = _inputs(args)
+    configs, split, manifest = _inputs(args)
+    require_pinned(args.kind, manifest)
     pairs = [a.partition("=") for a in args.ablation]
     plan = make_plan(args.name, args.kind, configs, split, {n: label for n, _, label in pairs})
     out = Path(args.out)
@@ -192,8 +209,9 @@ def _plan(args: argparse.Namespace) -> dict[str, object]:
 
 async def _run(args: argparse.Namespace) -> dict[str, object]:
     public, sealed = Path(args.public), Path(args.sealed)
-    cfgs, split, _ = _inputs(args)
+    cfgs, split, manifest = _inputs(args)
     plan = load_yaml_contract(Path(args.study), StudyPlan)
+    require_pinned(plan.kind, manifest)
     catalog = ConfigCatalog.load(Path(args.configs), [public / "manifest.yaml"])
     problems = [f"{c.name}: {p}" for c in cfgs for p in catalog.unresolved(c)]
     if problems:

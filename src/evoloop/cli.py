@@ -35,6 +35,7 @@ from urllib.parse import urlsplit
 
 import yaml
 
+from evoloop.benchmark.identity import BenchmarkIdentityError, check_identity
 from evoloop.cli_db import DbCliError, add_db_role_arg, artifact_root, db_command, engine_for, trajectories_command
 from evoloop.cli_db import add_parsers as add_db_parsers
 from evoloop.cli_evolution import add_parsers as add_evolution_parsers
@@ -47,6 +48,7 @@ from evoloop.cli_policy import add_parsers as add_policy_parsers
 from evoloop.cli_policy import policy_command
 from evoloop.cli_promotion import add_parsers as add_promotion_parsers
 from evoloop.cli_promotion import promotion_command
+from evoloop.contracts.benchmark import BenchmarkManifest
 from evoloop.contracts.enums import RunPurpose, Workload
 from evoloop.contracts.harness import HarnessBundle
 from evoloop.contracts.model import ChatMessage, ChatRequest, ModelConfig, ToolSchema
@@ -394,6 +396,11 @@ def bench_build(args: argparse.Namespace) -> dict[str, object]:
 async def bench_validate(args: argparse.Namespace) -> dict[str, object]:
     public, sealed = Path(args.public), Path(args.sealed)
     specs = _load_specs(public / "tasks.yaml")
+    try:
+        manifest = load_yaml_contract(public / "manifest.yaml", BenchmarkManifest)
+        check_identity(manifest, specs, load_lock(public / "sealed.lock.json"))
+    except BenchmarkIdentityError as exc:
+        raise CliError(str(exc)) from exc
     if args.task:
         specs = [s for s in specs if s.task_id in set(args.task)]
     lock = load_lock(public / "sealed.lock.json")

@@ -3,6 +3,19 @@
     "BenchmarkTask": {
       "additionalProperties": false,
       "properties": {
+        "bundle_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Bundle Sha256"
+        },
         "difficulty": {
           "enum": [
             "easy",
@@ -21,6 +34,19 @@
         },
         "repository": {
           "$ref": "#/$defs/RepositoryRef"
+        },
+        "spec_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Spec Sha256"
         },
         "tags": {
           "default": [],

@@ -130,7 +130,7 @@ function Item({ of }: { of: Row }) {
         </button>
       </p>
       {open && (
-        <ul className="mt-2 space-y-1 border-l-2 border-rule-strong pl-4 text-[13px]">
+        <ul className="wipe mt-2 space-y-1 border-l-2 border-rule-strong pl-4 text-[13px]">
           {e.evidence.map((x, i) => (
             <li key={i}>
               <Link className="underline" href={`/debugger/${x.trajectory_id}#e${x.seq}`}>

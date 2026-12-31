@@ -51,7 +51,7 @@ export default function MemoryView() {
               type="button"
               role="tab"
               aria-selected={at[0] === id}
-              className="-mb-px border-b-[3px] border-transparent py-2 aria-selected:border-ink aria-selected:font-semibold"
+              className="tab aria-selected:font-semibold"
               onClick={() => setType(id)}
             >
               {name} {n !== null && <span className="font-normal text-ink-2 tabular-nums">{count(n)}</span>}
@@ -290,16 +290,20 @@ function Trail({ of }: { of: Schemas["Graph"] }) {
               const [a, b] = [place.get(e.source), place.get(e.target)];
               if (a === undefined || b === undefined) return null;
               const [x1, y1, x2, y2] = [a.x + NW, a.y + NH / 2, b.x, b.y + NH / 2];
+              const d = `M${x1} ${y1}C${x1 + 40} ${y1} ${x2 - 40} ${y2} ${x2} ${y2}`;
               const on = lit !== null && lit.has(e.source) && lit.has(e.target);
               return (
-                <path
-                  key={i}
-                  d={`M${x1} ${y1}C${x1 + 40} ${y1} ${x2 - 40} ${y2} ${x2} ${y2}`}
-                  fill="none"
-                  stroke={on ? "var(--ink)" : "var(--rule-strong)"}
-                  strokeWidth={on ? 1.5 : 1}
-                  opacity={lit === null ? 0.6 : on ? 1 : 0.15}
-                />
+                <g key={i} fill="none">
+                  <path
+                    d={d}
+                    pathLength={1}
+                    className="edge draw"
+                    stroke={on ? "var(--accent)" : "var(--rule-strong)"}
+                    strokeWidth={1}
+                    opacity={lit === null ? 0.6 : on ? 1 : 0.15}
+                  />
+                  {on && <path d={d} className="flow" stroke="var(--accent)" strokeWidth={2} />}
+                </g>
               );
             })}
           </svg>
@@ -318,7 +322,7 @@ function Trail({ of }: { of: Schemas["Graph"] }) {
                 title={n.label}
                 aria-pressed={at === n.id}
                 onClick={() => setAt(at === n.id ? null : n.id)}
-                className="absolute truncate border border-rule-strong bg-surface px-2 text-left text-[13px] hover:bg-sunk aria-pressed:border-ink aria-pressed:font-medium"
+                className="node absolute truncate px-2 text-left text-[13px] aria-pressed:font-medium"
                 style={{ left: p.x, top: p.y, width: NW, height: NH, opacity: lit === null || lit.has(n.id) ? 1 : 0.35 }}
               >
                 {words(n.label)}

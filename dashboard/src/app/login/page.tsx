@@ -1,5 +1,6 @@
 "use client";
 import { type FormEvent, useState } from "react";
+import { GrowingTree, Logo } from "@/components/art";
 
 export default function Login() {
   const [token, setToken] = useState("");
@@ -26,10 +27,18 @@ export default function Login() {
     setBusy(false);
   };
   return (
-    <main className="grid min-h-screen place-items-center px-5">
-      <form onSubmit={submit} className="w-full max-w-[380px] border-t-2 border-ink bg-surface px-6 py-6">
-        <h1>EvoLoop</h1>
-        <p className="mt-1 mb-5 text-ink-2">
+    <main className="grid min-h-screen max-lg:grid-rows-[34vh_1fr] lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <div aria-hidden className="rail relative overflow-hidden">
+        <div className="absolute inset-0">
+          <GrowingTree />
+        </div>
+      </div>
+      <form onSubmit={submit} className="w-full max-w-[420px] place-self-center px-6 py-8 max-lg:self-start">
+        <h1 className="flex items-center gap-3">
+          <Logo />
+          EvoLoop
+        </h1>
+        <p className="mt-2 mb-6 text-ink-2">
           Sign in with the value of <code className="font-mono text-[13px]">EVOLOOP_API_TOKEN</code> from your .env file.
         </p>
         <label className="block text-[13px] text-ink-2" htmlFor="token">

@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { type ReactNode, useState } from "react";
+import { Logo, ViewIcon } from "@/components/art";
 import { Mark } from "@/components/ui";
 import { useLive } from "@/lib/live";
 
@@ -45,6 +46,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const path = usePathname();
   const { state } = useLive();
   const [open, setOpen] = useState(false);
+  const here = VIEWS.findLastIndex(([href]) => (href === "/" ? path === "/" : path.startsWith(href)));
   const pending = state?.pending_approvals ?? 0;
   const leave = async () => {
     await fetch("/session", { method: "DELETE" });
@@ -52,13 +54,14 @@ export function Shell({ children }: { children: ReactNode }) {
     window.location.replace("/login");
   };
   return (
-    <div className="min-h-screen lg:grid lg:grid-cols-[208px_minmax(0,1fr)]">
+    <div className="min-h-screen lg:grid lg:grid-cols-[232px_minmax(0,1fr)]">
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-20 focus:bg-surface focus:p-2">
         Skip to content
       </a>
-      <div className="border-rule-strong max-lg:border-b lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:border-r">
-        <div className="flex items-center justify-between px-5 py-4">
-          <Link href="/" className="text-[17px] font-semibold tracking-[-0.01em]">
+      <div className="rail lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:overflow-y-auto">
+        <div className="flex items-center justify-between px-5 py-4 lg:py-6">
+          <Link href="/" className="flex items-center gap-2.5 text-[18px] font-semibold tracking-[-0.01em]">
+            <Logo />
             EvoLoop
           </Link>
           <button
@@ -72,40 +75,49 @@ export function Shell({ children }: { children: ReactNode }) {
           </button>
         </div>
         <nav id="views" aria-label="Views" className={`${open ? "" : "max-lg:hidden"} lg:flex-1`}>
-          <ul>
-            {VIEWS.map(([href, name]) => {
-              const here = href === "/" ? path === "/" : path.startsWith(href);
-              return (
+          <div className="relative px-3 max-lg:pb-3">
+            {here >= 0 && (
+              <div
+                aria-hidden
+                className="absolute inset-x-3 top-0 h-10 rounded-lg bg-accent-soft shadow-[inset_3px_0_var(--accent)] transition-transform duration-500 ease-[var(--out)]"
+                style={{ transform: `translateY(${here * 100}%)` }}
+              />
+            )}
+            <ul className="relative">
+              {VIEWS.map(([href, name], i) => (
                 <li key={href}>
                   <Link
                     href={href}
-                    aria-current={here ? "page" : undefined}
+                    aria-current={i === here ? "page" : undefined}
                     onClick={() => setOpen(false)}
-                    className={`flex items-center justify-between border-l-[3px] px-[17px] py-1.5 hover:bg-sunk ${
-                      here ? "border-ink font-semibold" : "border-transparent"
+                    className={`group relative flex h-10 items-center gap-3 rounded-lg px-3.5 transition-colors ${
+                      i === here ? "font-semibold text-ink" : "text-ink-2 hover:text-ink"
                     }`}
                   >
+                    <span className={`transition-transform duration-300 ease-[var(--spring)] group-hover:scale-115 ${i === here ? "text-accent" : ""}`}>
+                      <ViewIcon of={href} />
+                    </span>
                     {name}
                     {href === "/approvals" && pending > 0 && (
-                      <span className="text-[13px] font-medium" aria-label={`${pending} waiting`}>
+                      <span className="ml-auto text-[13px] font-medium" aria-label={`${pending} waiting`}>
                         <Mark kind="warning" />
                         {pending}
                       </span>
                     )}
                   </Link>
                 </li>
-              );
-            })}
-          </ul>
+              ))}
+            </ul>
+          </div>
         </nav>
-        <div className="flex justify-between gap-4 px-5 py-3 text-[13px] text-ink-2 lg:flex-col lg:gap-2 lg:py-5" aria-live="polite">
+        <div className="flex justify-between gap-4 px-5 py-3 text-[13px] text-ink-2 lg:mx-3 lg:mb-3 lg:flex-col lg:gap-2 lg:border-t lg:border-rule lg:px-3.5 lg:py-4" aria-live="polite">
           <LiveStrip />
-          <button type="button" className="w-fit underline underline-offset-3" onClick={leave}>
+          <button type="button" className="w-fit underline underline-offset-3 transition-colors hover:text-ink" onClick={leave}>
             Sign out
           </button>
         </div>
       </div>
-      <main id="main" className="min-w-0 px-5 py-7 lg:px-9">
+      <main id="main" className="bench min-w-0 px-5 py-7 lg:px-10 lg:py-9">
         <div className="mx-auto max-w-[1320px]">{children}</div>
       </main>
     </div>

@@ -60,14 +60,14 @@ export default function Approvals() {
 
 function List({ rows, at, select }: { rows: Row[]; at: string; select: (id: string) => void }) {
   return (
-    <ul className="divide-y divide-rule">
+    <ul className="space-y-1">
       {rows.map(({ candidate: c, experiment_id, created_at }) => (
         <li key={c.candidate_id}>
           <button
             type="button"
             aria-pressed={at === c.candidate_id}
             onClick={() => select(c.candidate_id)}
-            className="block w-full px-2 py-2 text-left hover:bg-sunk aria-pressed:bg-sunk"
+            className="pick block w-full text-left"
           >
             <span className="flex flex-wrap justify-between gap-x-4">
               <span className="font-medium">{words(c.strategy)}</span>

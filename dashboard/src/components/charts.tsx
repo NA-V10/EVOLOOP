@@ -19,8 +19,11 @@ function Tip({ x, width, children }: { x: number; width: number; children: React
   const right = x > width / 2;
   return (
     <div
-      className="pointer-events-none absolute top-0 z-10 max-w-[260px] border border-rule-strong bg-surface px-3 py-2 text-[13px]"
-      style={right ? { right: width - x + 12 } : { left: x + 12 }}
+      className="tip pointer-events-none absolute top-0 left-0 z-10 w-max rounded-lg border border-rule-strong bg-surface px-3 py-2 text-[13px] shadow-[var(--lift)]"
+      style={{
+        maxWidth: Math.min(260, (right ? x : width - x) - 12),
+        transform: right ? `translateX(calc(${x - 12}px - 100%))` : `translateX(calc(${x + 12}px - 0%))`,
+      }}
     >
       {children}
     </div>
@@ -33,7 +36,7 @@ export function WithTable({ chart, table }: { chart: ReactNode; table: ReactNode
     <>
       {chart}
       <details className="mt-2 text-[13px]">
-        <summary className="w-fit text-ink-2 underline underline-offset-3">Show as table</summary>
+        <summary className="w-fit text-ink-2 underline underline-offset-3 transition-colors hover:text-accent">Show as table</summary>
         <div className="mt-2 overflow-x-auto">{table}</div>
       </details>
     </>
@@ -42,7 +45,7 @@ export function WithTable({ chart, table }: { chart: ReactNode; table: ReactNode
 
 export type Series = { id: string; name: string; color: string; points: { x: number; y: number }[] };
 
-/** Lines over a shared numeric x. Crosshair and arrow keys read every series at the nearest x. */
+/** Lines over a shared numeric x. Crosshair and arrow keys read every series at the nearest x; a legend entry singles one out. */
 export function Lines({
   series,
   xLabel,
@@ -62,6 +65,8 @@ export function Lines({
 }) {
   const [box, width] = useWidth();
   const [at, setAt] = useState<number | null>(null);
+  const [hover, setHover] = useState<string | null>(null);
+  const [held, setHeld] = useState<string | null>(null);
   const xs = [...new Set(series.flatMap((s) => s.points.map((p) => p.x)))].sort((a, b) => a - b);
   const yTicks = ticks(max ?? Math.max(0, ...series.flatMap((s) => s.points.map((p) => p.y))));
   const top = yTicks.at(-1) ?? 1;
@@ -86,14 +91,26 @@ export function Lines({
   };
   const x = at === null ? undefined : xs[at];
   const names = [...new Map(series.map((s) => [s.name, s.color]))];
+  const single = names.find(([name]) => name === (hover ?? held))?.[0];
+  const only = series.length === 1 ? series[0] : undefined;
+  const line = (s: Series) => s.points.map((p) => `${px(p.x)},${py(p.y)}`).join(" ");
   return (
     <div>
       {names.length > 1 && (
         <ul className="mb-2 flex flex-wrap gap-x-5 gap-y-1 text-[13px]">
           {names.map(([name, color]) => (
             <li key={name}>
-              <span className="mr-1.5 inline-block h-[2px] w-4 align-middle" style={{ background: color }} />
-              {name}
+              <button
+                type="button"
+                aria-pressed={held === name}
+                onClick={() => setHeld(held === name ? null : name)}
+                onPointerEnter={() => setHover(name)}
+                onPointerLeave={() => setHover(null)}
+                className="-mx-1.5 rounded-md px-1.5 py-0.5 transition-colors hover:bg-sunk aria-pressed:bg-accent-soft"
+              >
+                <span className="mr-1.5 inline-block h-[3px] w-4 rounded-full align-middle" style={{ background: color }} />
+                {name}
+              </button>
             </li>
           ))}
         </ul>
@@ -132,19 +149,39 @@ export function Lines({
             <text x={width - right} y={height - 4} textAnchor="end" fontSize={12} fill="var(--ink-2)">
               {xLabel}
             </text>
-            {x !== undefined && <line x1={px(x)} x2={px(x)} y1={up} y2={height - down} stroke="var(--ink-2)" />}
+            {only !== undefined && only.points.length > 1 && (
+              <polygon
+                points={`${px(only.points[0]?.x ?? 0)},${py(0)} ${line(only)} ${px(only.points.at(-1)?.x ?? 0)},${py(0)}`}
+                fill={only.color}
+                fillOpacity={0.1}
+                className="wipe"
+              />
+            )}
+            {x !== undefined && <line x1={0} x2={0} y1={up} y2={height - down} stroke="var(--ink-2)" className="cursor" style={{ transform: `translateX(${px(x)}px)` }} />}
             {series.map((s) => (
-              <g key={s.id}>
+              <g key={s.id} className="edge" opacity={single === undefined || single === s.name ? 1 : 0.18}>
                 <polyline
-                  points={s.points.map((p) => `${px(p.x)},${py(p.y)}`).join(" ")}
+                  points={line(s)}
+                  pathLength={1}
+                  className="draw"
                   fill="none"
                   stroke={s.color}
                   strokeWidth={2}
                   strokeLinejoin="round"
                   strokeLinecap="round"
                 />
-                {s.points.map((p) => (
-                  <circle key={p.x} cx={px(p.x)} cy={py(p.y)} r={4.5} fill={s.color} stroke="var(--surface)" strokeWidth={2} />
+                {s.points.map((p, i) => (
+                  <circle
+                    key={p.x}
+                    cx={px(p.x)}
+                    cy={py(p.y)}
+                    r={4.5}
+                    fill={s.color}
+                    stroke="var(--surface)"
+                    strokeWidth={2}
+                    className="pop"
+                    style={{ animationDelay: `${(500 * i) / s.points.length}ms`, scale: x === p.x ? "1.4" : "1", transition: "scale 180ms var(--out)" }}
+                  />
                 ))}
               </g>
             ))}
@@ -209,12 +246,21 @@ export function Intervals({ rows, show, zero = true }: { rows: readonly Range[];
               onFocus={() => setAt(i)}
               onBlur={() => setAt(null)}
             >
-              <rect x={0} y={i * line} width={width} height={line} fill={at === i ? "var(--sunk)" : "transparent"} />
+              <rect x={0} y={i * line} width={width} height={line} rx={6} fill={at === i ? "var(--sunk)" : "transparent"} style={{ transition: "fill 150ms" }} />
               <text x={4} y={i * line + 21} fontSize={13} fill="var(--ink)">
                 {r.label}
               </text>
-              <line x1={px(r.low)} x2={px(r.high)} y1={i * line + 17} y2={i * line + 17} stroke="var(--s1)" strokeWidth={2} strokeLinecap="round" />
-              <circle cx={px(r.estimate)} cy={i * line + 17} r={5} fill="var(--s1)" stroke="var(--surface)" strokeWidth={2} />
+              <line x1={px(r.low)} x2={px(r.high)} y1={i * line + 17} y2={i * line + 17} stroke="var(--s1)" strokeWidth={2} strokeLinecap="round" pathLength={1} className="draw" />
+              <circle
+                cx={px(r.estimate)}
+                cy={i * line + 17}
+                r={5}
+                fill="var(--s1)"
+                stroke="var(--surface)"
+                strokeWidth={2}
+                className="pop"
+                style={{ animationDelay: `${200 + 60 * i}ms` }}
+              />
             </g>
           ))}
         </svg>
@@ -238,16 +284,16 @@ export type Bar = { id: string; label: string; value: number; note?: string };
 export function Bars({ rows, show }: { rows: readonly Bar[]; show: (x: number) => string }) {
   const max = Math.max(...rows.map((r) => r.value), 0);
   return (
-    <ul className="space-y-2">
-      {rows.map((r) => (
-        <li key={r.id} title={r.note} className="grid grid-cols-[minmax(0,11rem)_minmax(0,1fr)] items-center gap-3">
+    <ul className="-mx-2">
+      {rows.map((r, i) => (
+        <li key={r.id} title={r.note} className="grid grid-cols-[minmax(0,11rem)_minmax(0,1fr)] items-center gap-3 rounded-lg px-2 py-1 transition-colors hover:bg-sunk">
           <span className="truncate" title={r.label}>
             {r.label}
           </span>
           <span className="flex items-center gap-2 border-l border-rule-strong">
             <span
-              className="h-4 min-w-[2px] rounded-r-[4px] bg-[var(--s1)]"
-              style={{ width: `calc(${max > 0 ? (100 * r.value) / max : 0}% - 5rem * ${max > 0 ? r.value / max : 0})` }}
+              className="grow-right h-4 min-w-[2px] rounded-r-[4px] bg-[var(--s1)] transition-[width] duration-500"
+              style={{ animationDelay: `${120 + 50 * i}ms`, width: `calc(${max > 0 ? (100 * r.value) / max : 0}% - 5rem * ${max > 0 ? r.value / max : 0})` }}
             />
             <span className="tabular-nums">{show(r.value)}</span>
           </span>
@@ -304,8 +350,9 @@ export function Heat({
                         onPointerLeave={() => setAt(null)}
                         onFocus={() => setAt({ row, column: i })}
                         onBlur={() => setAt(null)}
-                        className="block h-7 w-full min-w-8 rounded-[2px]"
+                        className="pop block h-7 w-full min-w-8 rounded-[4px] transition-[scale] duration-200 hover:scale-115"
                         style={{
+                          animationDelay: `${40 * i}ms`,
                           background: step === undefined ? "transparent" : `var(${step})`,
                           boxShadow: c.chosen === row ? "inset 0 0 0 2px var(--surface), 0 0 0 2px var(--ink)" : undefined,
                         }}

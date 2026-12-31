@@ -1,15 +1,15 @@
 "use client";
 import Link from "next/link";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Changes, Choice, Empty, Facts, Load, PageHead, Panel, Status } from "@/components/ui";
 import { query, type Schemas, useApi } from "@/lib/api";
 import { experimentOptions } from "@/lib/domain";
 import { percent, points, shortHash, when, words } from "@/lib/format";
-import { layered } from "@/lib/graph";
+import { connected, layered } from "@/lib/graph";
 import { useParam } from "@/lib/params";
 
 type Node = Schemas["LineageNode"];
-const [W, H, GX, GY] = [176, 58, 56, 20];
+const [W, H, GX, GY] = [184, 58, 56, 20];
 
 export default function LineageView() {
   const [experiment, setExperiment] = useParam("experiment");
@@ -83,26 +83,41 @@ function Tree({ of, selected, select }: { of: Schemas["Lineage"]; selected: stri
       ),
     [of],
   );
-  const x = (h: string) => 2 + (placed.get(h)?.column ?? 0) * (W + GX);
-  const y = (h: string) => 2 + (placed.get(h)?.row ?? 0) * (H + GY);
+  const [hover, setHover] = useState<string | null>(null);
+  // the versions before and after the one pointed at, or else the selected one
+  const from = hover ?? (placed.has(selected) ? selected : null);
+  const lit = useMemo(
+    () => (from === null ? null : connected(from, of.edges.map((e) => ({ source: e.parent, target: e.child })))),
+    [from, of],
+  );
+  const x = (h: string) => 4 + (placed.get(h)?.column ?? 0) * (W + GX);
+  const y = (h: string) => 4 + (placed.get(h)?.row ?? 0) * (H + GY);
   const columns = Math.max(...[...placed.values()].map((p) => p.column)) + 1;
   const rows = Math.max(...[...placed.values()].map((p) => p.row)) + 1;
   return (
     <div role="region" aria-label="Version graph" tabIndex={0} className="max-h-[560px] overflow-auto">
-      <div className="relative" style={{ width: columns * (W + GX) - GX + 4, height: rows * (H + GY) - GY + 4 }}>
+      <div className="relative" style={{ width: columns * (W + GX) - GX + 8, height: rows * (H + GY) - GY + 8 }}>
         <svg aria-hidden className="absolute inset-0 h-full w-full">
           {of.edges.map((e) => {
             const [x1, y1, x2, y2] = [x(e.parent) + W, y(e.parent) + H / 2, x(e.child), y(e.child) + H / 2];
             const mid = x1 + GX / 2;
-            const on = selected === e.parent || selected === e.child;
+            const bend = Math.min(10, Math.abs(y2 - y1) / 2) * Math.sign(y2 - y1);
+            const size = Math.abs(bend);
+            const d =
+              size === 0 ? `M${x1} ${y1}H${x2}` : `M${x1} ${y1}H${mid - size}Q${mid} ${y1} ${mid} ${y1 + bend}V${y2 - bend}Q${mid} ${y2} ${mid + size} ${y2}H${x2}`;
+            const on = lit !== null && lit.has(e.parent) && lit.has(e.child);
             return (
-              <path
-                key={`${e.parent}${e.child}`}
-                d={`M${x1} ${y1}H${mid}V${y2}H${x2}`}
-                fill="none"
-                stroke={on ? "var(--ink)" : "var(--rule-strong)"}
-                strokeWidth={on ? 2 : 1}
-              />
+              <g key={`${e.parent}${e.child}`} fill="none">
+                <path
+                  d={d}
+                  pathLength={1}
+                  className="edge draw"
+                  style={{ animationDelay: `${90 * (placed.get(e.parent)?.column ?? 0)}ms` }}
+                  stroke={on ? "var(--accent)" : "var(--rule-strong)"}
+                  strokeWidth={1.25}
+                />
+                {on && <path d={d} className="flow" stroke="var(--accent)" strokeWidth={2.5} />}
+              </g>
             );
           })}
         </svg>
@@ -115,10 +130,10 @@ function Tree({ of, selected, select }: { of: Schemas["Lineage"]; selected: stri
               type="button"
               aria-pressed={selected === n.version_hash}
               onClick={() => select(selected === n.version_hash ? "" : n.version_hash)}
-              className={`absolute overflow-hidden border bg-surface px-2.5 py-1.5 text-left text-[13px] leading-[1.45] hover:bg-sunk ${
-                selected === n.version_hash ? "border-ink outline-2 outline-ink" : active ? "border-ink" : "border-rule-strong"
-              }`}
-              style={{ left: x(n.version_hash), top: y(n.version_hash), width: W, height: H }}
+              onPointerEnter={() => setHover(n.version_hash)}
+              onPointerLeave={() => setHover(null)}
+              className={`node absolute overflow-hidden px-2.5 py-1.5 text-left text-[13px] leading-[1.45] ${active ? "border-accent" : ""}`}
+              style={{ opacity: hover === null || lit?.has(n.version_hash) === true ? 1 : 0.4, left: x(n.version_hash), top: y(n.version_hash), width: W, height: H }}
             >
               <span className="flex justify-between gap-2">
                 <span className="truncate font-medium">{title(n)}</span>

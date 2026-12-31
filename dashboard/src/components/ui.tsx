@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import type { Loaded, Metric } from "@/lib/api";
 import { metric, shortHash, words } from "@/lib/format";
 
-/** A ruled section. */
+/** A section of the bench. */
 export function Panel({
   title,
   note,
@@ -20,8 +20,8 @@ export function Panel({
   className?: string;
 }) {
   return (
-    <section aria-label={title} className={`min-w-0 border-t-2 border-ink bg-surface px-5 pt-3 pb-5 ${className}`}>
-      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+    <section aria-label={title} className={`panel min-w-0 px-5 pt-4 pb-5 ${className}`}>
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
         <div className="min-w-0">
           <h2>{title}</h2>
           {note !== undefined && <p className="max-w-[72ch] text-[13px] text-ink-2">{note}</p>}
@@ -33,12 +33,23 @@ export function Panel({
   );
 }
 
+/** Text that rises into its line. Give it a key to play again when the text changes. */
+export function Rise({ children }: { children: ReactNode }) {
+  return (
+    <span className="rise">
+      <span>{children}</span>
+    </span>
+  );
+}
+
 export function PageHead({ title, children, controls }: { title: string; children: ReactNode; controls?: ReactNode }) {
   return (
-    <header className="mb-6 flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
+    <header className="mb-7 flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
       <div className="min-w-0">
-        <h1>{title}</h1>
-        <p className="mt-1 max-w-[96ch] text-ink-2">{children}</p>
+        <h1 className="[overflow-wrap:anywhere]">
+          <Rise key={title}>{title}</Rise>
+        </h1>
+        <p className="mt-1.5 max-w-[80ch] text-ink-2">{children}</p>
       </div>
       {controls !== undefined && <div className="flex flex-wrap items-end gap-3">{controls}</div>}
     </header>
@@ -48,7 +59,7 @@ export function PageHead({ title, children, controls }: { title: string; childre
 /** What is missing, and how it comes to exist. Never a placeholder number. */
 export function Empty({ title, children, command }: { title: string; children?: ReactNode; command?: string }) {
   return (
-    <div className="border-l-2 border-rule-strong py-1 pl-4">
+    <div className="rounded-lg border border-dashed border-rule-strong px-4 py-3">
       <p className="font-medium">{title}</p>
       {children !== undefined && <div className="max-w-[64ch] text-ink-2">{children}</div>}
       {command !== undefined && <pre className="code mt-2 bg-sunk px-3 py-2">{command}</pre>}
@@ -68,7 +79,12 @@ export function Load<T>({ of, children }: { of: Loaded<T>; children: (data: T) =
         </button>
       </div>
     );
-  if (of.data === null) return <p className="py-2 text-ink-2">Loading…</p>;
+  if (of.data === null) return (
+      <div className="py-2">
+        <p className="mb-2 text-ink-2">Loading…</p>
+        <div aria-hidden className="scan" />
+      </div>
+    );
   return (
     <div className="min-w-0">
       {of.error !== null && (
@@ -160,10 +176,12 @@ export function Passed({ of }: { of: boolean | null }) {
 /** One figure with its name. The reason stands in when there is no value. */
 export function Figure({ label, value, note }: { label: string; value: ReactNode; note?: ReactNode }) {
   return (
-    <div className="min-w-0 border-t border-rule-strong pt-2">
+    <div className="figure min-w-0 pt-2.5">
       <dt className="text-[13px] text-ink-2">{label}</dt>
       <dd>
-        <span className="block text-[24px] leading-[1.25] font-semibold tracking-[-0.01em]">{value}</span>
+        <span className="block text-[28px] leading-[1.25] font-semibold tracking-[-0.02em] tabular-nums">
+          <Rise key={String(value)}>{value}</Rise>
+        </span>
         {note !== undefined && note !== null && <span className="block text-[13px] text-ink-2">{note}</span>}
       </dd>
     </div>

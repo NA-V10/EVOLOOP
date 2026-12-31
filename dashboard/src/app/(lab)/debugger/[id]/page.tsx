@@ -37,6 +37,7 @@ function Body({ of }: { of: Detail }) {
   const { events, ended, failed } = useEvents(id);
   const list = useMemo(() => steps(events), [events]);
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  const [lit, setLit] = useState<string | null>(null);
   const jumped = useRef(false);
   const toggle = (key: string) =>
     setOpen((old) => {
@@ -46,6 +47,7 @@ function Body({ of }: { of: Detail }) {
     });
   const go = (step: Step) => {
     setOpen((old) => new Set(old).add(step.key));
+    setLit(step.key);
     document.getElementById(`step-${step.key}`)?.scrollIntoView({ block: "center" });
   };
   useEffect(() => {
@@ -70,7 +72,7 @@ function Body({ of }: { of: Detail }) {
           <p className="text-ink-2">Loading…</p>
         ) : list.length === 0 ? (
           <Empty title={failed ? "The event stream is not available" : "No events yet"} />
-        ) : <Timeline of={list} go={go} />}
+        ) : <Timeline of={list} go={go} lit={lit} light={setLit} />}
       </Panel>
       <Panel
         title={`Steps (${list.length})`}
@@ -83,7 +85,7 @@ function Body({ of }: { of: Detail }) {
       >
         <ol>
           {list.map((s) => (
-            <StepRow key={s.key} of={s} start={list[0]?.start ?? s.start} run={id} open={open.has(s.key)} toggle={() => toggle(s.key)} />
+            <StepRow key={s.key} of={s} start={list[0]?.start ?? s.start} run={id} open={open.has(s.key)} toggle={() => toggle(s.key)} lit={lit === s.key} light={setLit} />
           ))}
         </ol>
         {!ended && list.length > 0 && (
@@ -196,9 +198,13 @@ const LANES = [
 ] as const;
 const FILL = { model: "var(--s1)", tool: "var(--s2)", test: "var(--s3)", error: "var(--critical)" } as const;
 
-function Timeline({ of, go }: { of: Step[]; go: (s: Step) => void }) {
+type Light = (key: string | null) => void;
+
+function Timeline({ of, go, lit, light }: { of: Step[]; go: (s: Step) => void; lit: string | null; light: Light }) {
   const [box, width] = useWidth();
-  const [at, setAt] = useState<Step | null>(null);
+  // pointing at a block lights its step below, and the other way round
+  const at = of.find((s) => s.key === lit && s.kind !== "note") ?? null;
+  const setAt = (s: Step | null) => light(s?.key ?? null);
   const start = Math.min(...of.map((s) => s.start));
   const total = Math.max(1, Math.max(...of.map((s) => s.end)) - start);
   const [left, lane] = [64, 30];
@@ -238,7 +244,7 @@ function Timeline({ of, go }: { of: Step[]; go: (s: Step) => void }) {
                         onBlur={() => setAt(null)}
                       >
                         <rect x={x - 2} y={i * lane + 2} width={w + 4} height={lane - 3} fill="transparent" />
-                        <rect x={x} y={i * lane + 8} width={w} height={14} rx={1.5} fill={FILL[kind]} opacity={at === null || at === s ? 1 : 0.55} />
+                        <rect x={x} y={i * lane + 8} width={w} height={14} rx={2} fill={FILL[kind]} opacity={at === null || at === s ? 1 : 0.35} className="edge grow-right" style={{ transformBox: "fill-box", animationDelay: `${(700 * (s.start - start)) / total}ms` }} />
                         {s.bad && kind !== "error" && <rect x={x} y={i * lane + 24} width={w} height={3} fill="var(--critical)" />}
                       </g>
                     );
@@ -268,16 +274,40 @@ function Timeline({ of, go }: { of: Step[]; go: (s: Step) => void }) {
   );
 }
 
-function StepRow({ of: s, start, run, open, toggle }: { of: Step; start: number; run: string; open: boolean; toggle: () => void }) {
+function StepRow({
+  of: s,
+  start,
+  run,
+  open,
+  toggle,
+  lit,
+  light,
+}: {
+  of: Step;
+  start: number;
+  run: string;
+  open: boolean;
+  toggle: () => void;
+  lit: boolean;
+  light: Light;
+}) {
   return (
-    <li id={`step-${s.key}`} className="border-b border-rule">
+    <li id={`step-${s.key}`} data-lit={lit} className="relative">
+      <span aria-hidden className="absolute inset-y-0 left-[75px] w-px bg-rule-strong" />
       <button
         type="button"
         aria-expanded={open}
         onClick={toggle}
-        className="grid w-full grid-cols-[4.5rem_minmax(0,1fr)_auto] items-baseline gap-x-3 py-1.5 text-left hover:bg-sunk"
+        onPointerEnter={() => light(s.key)}
+        onPointerLeave={() => light(null)}
+        className="step grid w-full grid-cols-[4.5rem_1.25rem_minmax(0,1fr)_auto_1rem] items-baseline gap-x-3 py-2 text-left"
       >
-        <span className="pl-1 text-[13px] text-ink-2 tabular-nums">{((s.start - start) / 1000).toFixed(1)} s</span>
+        <span className="pl-2 text-[13px] text-ink-2 tabular-nums">{((s.start - start) / 1000).toFixed(1)} s</span>
+        <span
+          aria-hidden
+          className="dot relative -ml-[3px] block h-[11px] w-[11px] self-center rounded-full border-2 border-surface"
+          style={{ background: s.kind === "note" ? "var(--neutral)" : FILL[s.kind] }}
+        />
         <span className="min-w-0">
           <span className={s.kind === "tool" || s.kind === "test" ? "font-mono text-[13px] font-medium" : "font-medium"}>
             {s.bad && <Mark kind="critical" />}
@@ -285,14 +315,21 @@ function StepRow({ of: s, start, run, open, toggle }: { of: Step; start: number;
           </span>
           {s.detail !== null && s.detail !== "" && <span className="ml-3 text-ink-2">{open ? "" : s.detail.split("\n")[0]}</span>}
         </span>
-        <span className="pr-1 text-[13px] text-ink-2 tabular-nums">{s.end > s.start ? duration(s.end - s.start) : ""}</span>
+        <span className="text-[13px] text-ink-2 tabular-nums">{s.end > s.start ? duration(s.end - s.start) : ""}</span>
+        <svg aria-hidden width="10" height="10" viewBox="0 0 10 10" className="chevron self-center" fill="none" stroke="var(--ink-2)" strokeWidth="1.5">
+          <path d="M3 1.5 7 5 3 8.5" />
+        </svg>
       </button>
       {open && (
-        <div className="space-y-3 pt-1 pb-4 pl-[5.25rem]">
-          {s.detail !== null && s.detail !== "" && <p className="max-w-[80ch] whitespace-pre-wrap">{s.detail}</p>}
-          {s.events.map((e) => (
-            <EventBody key={e.seq} of={e} run={run} />
-          ))}
+        <div className="unfold">
+          <div>
+            <div className="space-y-3 pt-1 pb-4 pl-[5.25rem] sm:pl-[7.5rem]">
+              {s.detail !== null && s.detail !== "" && <p className="max-w-[80ch] whitespace-pre-wrap">{s.detail}</p>}
+              {s.events.map((e) => (
+                <EventBody key={e.seq} of={e} run={run} />
+              ))}
+            </div>
+          </div>
         </div>
       )}
     </li>

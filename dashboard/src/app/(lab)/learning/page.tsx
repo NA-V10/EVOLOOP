@@ -105,7 +105,7 @@ function Rewards({ of }: { of: readonly Episode[] }) {
             <span className="relative h-4 before:absolute before:inset-y-[-3px] before:left-1/2 before:border-l before:border-rule-strong">
               {e.reward !== null && (
                 <span
-                  className={`absolute inset-y-0 ${e.reward < 0 ? "right-1/2 rounded-l-[4px] bg-[var(--s8)]" : "left-1/2 rounded-r-[4px] bg-[var(--s1)]"}`}
+                  className={`absolute inset-y-0 ${e.reward < 0 ? "grow-left right-1/2 rounded-l-[4px] bg-[var(--s8)]" : "grow-right left-1/2 rounded-r-[4px] bg-[var(--s1)]"}`}
                   style={{ width: `${(50 * Math.abs(e.reward)) / max}%`, minWidth: 2 }}
                 />
               )}

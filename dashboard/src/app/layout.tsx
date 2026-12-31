@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: { default: "EvoLoop", template: "%s Â
 export default async function Root({ children }: { children: ReactNode }) {
   await headers(); // every page is rendered per request: its scripts carry that request's nonce
   return (
-    <html lang="en">
+    <html lang="en" data-scroll-behavior="smooth">
       <body>{children}</body>
     </html>
   );

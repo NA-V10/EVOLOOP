@@ -1,9 +1,9 @@
-# EvoBench medium tasks, second batch (0.1.0, draft)
+# EvoBench medium tasks, second batch (0.1.1, draft)
 
 Twenty tasks over five small pure-Python repositories written for this project. In three checks the first batch
 ([evobench-hard](../evobench-hard/README.md)) had 20 of 60 attempts solved, at the lower edge of the 30 to 60% target for the
 plain agent B0 (research-methodology.md section 4). This batch is meant to be somewhat easier. One
-real run per task solved 12 of 20 (see "Difficulty check"). One run per task is a rough estimate, not a calibration.
+real run per task solved 12 of 20, measured on version 0.1.0 (see "Difficulty check"). One run per task is a rough estimate, not a calibration.
 
 This is a draft for EvoBench v1, not a frozen version. Tasks may still change or be dropped after calibration.
 
@@ -54,7 +54,7 @@ generated and ignored by git. The solved repositories, hidden tests and referenc
 
 ```bash
 evoloop bench-build --source benchmarks/sealed/evobench-medium/source --public benchmarks/evobench-medium \
-    --sealed benchmarks/sealed/evobench-medium/build --name evobench-medium --version 0.1.0
+    --sealed benchmarks/sealed/evobench-medium/build --name evobench-medium --version 0.1.1
 evoloop bench-validate --public benchmarks/evobench-medium --sealed benchmarks/sealed/evobench-medium/build
 ```
 
@@ -63,9 +63,9 @@ evoloop bench-validate --public benchmarks/evobench-medium --sealed benchmarks/s
 All 20 tasks pass `bench-validate` in the sandbox: the hidden tests fail on the base, the visible tests pass on it (except for
 the two `testfix` tasks, where they fail by design), and the reference passes both without touching a protected path. For the
 bugfix and typefix tasks, each edit that makes the base was also applied to the solved repository alone: the hidden tests
-noticed every one.
+noticed every one. `bench-validate` was repeated for 0.1.1, again with 20 of 20.
 
-## Difficulty check (2027-01-01)
+## Difficulty check (2027-01-01, version 0.1.0)
 
 One attempt per task with `gpt-6-luna` (`configs/models/openai-gpt-6-luna-coder-strict.yaml`) and the plain agent
 (`configs/harness/v0.yaml`, no learning), graded with the hidden tests. Limits per run: 40 steps, 400,000 tokens, 900 s, $0.05.
@@ -87,15 +87,25 @@ All 20 runs cost $0.045 in total, at the unverified prices of the model config.
 
 The eight failed patches were compared with the written rules:
 
-* Six break a rule that is written down: `gauge-split`, `pathway-pattern-tests`, `sift-order-tests`, `strata-list-changes`,
-  `strata-origin` and `strata-references`. `sift-order-tests` also checks one point the documents do not state; the run fails
-  without it too.
-* Two failed a single hidden test, on a point the documents leave open to interpretation: `almanac-missed-events` (spans of 0
-  minutes) and `sift-groups` (where spaces are allowed). Were both counted as solved, the result would be 14 of 20 (70%, 95%
-  interval 48 to 85%). They are counted as failures here.
+* Seven break a rule that is written down: `gauge-split`, `pathway-pattern-tests`, `sift-groups`, `sift-order-tests`,
+  `strata-list-changes`, `strata-origin` and `strata-references`.
+* `almanac-missed-events` failed only on a point the documents left open: whether two spans of 0 minutes at the same moment
+  overlap. Were it counted as solved, the result would be 13 of 20 (65%, 95% interval 43 to 82%). It is counted as a failure.
 
-These three unclear points are not fixed yet. Fixing them changes the benchmark's hash, and the result above belongs to
-`sha256:e5f9a53dee81...`.
+An earlier version of this section also put `sift-groups` down to unclear wording. Running the failed patch again showed that
+it broke clear rules as well.
+
+## Changes in 0.1.1 (2027-01-01)
+
+Three points were made clear in the documents the agent reads. Program code, hidden tests and task statements are unchanged.
+
+* almanac, `docs/RULES.md`: when spans of 0 minutes overlap each other and longer ones.
+* sift, `docs/QUERIES.md`, "Groups": where spaces may be, and that the names of the functions are written in lower case.
+* sift, `docs/QUERIES.md`, "Order": an order without a field, or a field without a name, is an error.
+
+The result above belongs to 0.1.0 (`sha256:e5f9a53dee81...`). **No model has run on 0.1.1**
+(`sha256:3a420d714cf4...`), so its difficulty may be slightly lower. A private copy of the 0.1.0 source is in
+`benchmarks/sealed/evobench-medium/archive-0.1.0/`.
 
 The tasks were drafted by Claude Opus 5.6. If the task model is from the same family, that is a known bias
 (research-methodology.md section 9).

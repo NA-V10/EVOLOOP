@@ -22,6 +22,6 @@
     "strata-origin": "sha256:a9fb535c6ffbdef0f575a46b89ac58d83d9b0535ed99ccc96456b878817dc2be",
     "strata-references": "sha256:8d26ebfd982e94ecc4f8760862445519b33e5664950a0ee0a6a78176970ef28e"
   },
-  "manifest_hash": "sha256:e5f9a53dee81c593ca45f779f29fc0b269de9aa47c6d256f4b4b9a62167775b5",
-  "version": "0.1.0"
+  "manifest_hash": "sha256:3a420d714cf424e8b35a1d4d30d980f3116b0a972594f6bdb7eb86d5aaa9e868",
+  "version": "0.1.1"
 }

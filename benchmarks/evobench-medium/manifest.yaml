@@ -1,50 +1,50 @@
-# evobench-medium 0.1.0 manifest. GENERATED; content hash sha256:e5f9a53dee81c593ca45f779f29fc0b269de9aa47c6d256f4b4b9a62167775b5
+# evobench-medium 0.1.1 manifest. GENERATED; content hash sha256:3a420d714cf424e8b35a1d4d30d980f3116b0a972594f6bdb7eb86d5aaa9e868
 name: evobench-medium
-version: 0.1.0
+version: 0.1.1
 tasks:
 - task_id: almanac-free-time
   repository:
     name: almanac
-    commit: 6586c2517dc034d33f984e122a9b89db84f1dacf
+    commit: bd4c05b52420ec03e33cb067b58e825f6eb215bb
   family: feature
   difficulty: medium
   tags:
   - intervals
   - spec
-  spec_sha256: sha256:0e863c0c752fd688e1f2ff2b4723faa66daec11f788e06a6e8b7ba39834aef9c
+  spec_sha256: sha256:8d0717609344e81d8abd9c32cbbe25c842605c70fcd5bc85bda83f5a37c4296c
   bundle_sha256: sha256:28e81f7002fa13510f49ff47a5d54f91a004d14cb3acaf17f74f0bf91a36a9ff
 - task_id: almanac-missed-events
   repository:
     name: almanac
-    commit: bba9fe90463a9b844d445d7db4405c9b620c5314
+    commit: 4e780e20d7473d373bffab549f890dbed487b88d
   family: bugfix
   difficulty: medium
   tags:
   - intervals
   - multi-symptom
-  spec_sha256: sha256:d376675e72cfc5e5001dab4dd88d86a2f111343311eb9ece589376f4400e9abd
+  spec_sha256: sha256:09045beddc046243c1b2b5e9adb55236133c8e9ac8a4baea16ca1852d110a093
   bundle_sha256: sha256:718c9ce3367c955c1bd339aa8c154d526c1040dc7ee890c95f4ceb9c745b1b46
 - task_id: almanac-rule-text
   repository:
     name: almanac
-    commit: 79cd4ee4323e87d824705e60978337865cdfacc8
+    commit: 92043781758d94a1450a53af0adfce101d2c6c31
   family: feature
   difficulty: medium
   tags:
   - parsing
   - spec
-  spec_sha256: sha256:8f1d36ecdd90c4e47df6601655922c54e243f1ff6e8ec47d097bf73df03cb517
+  spec_sha256: sha256:78f6b44de3f2e77e7c72fc8b8bf94a7ba128d11f8e15b23b2b0e4cd11749ea83
   bundle_sha256: sha256:136a8a4b47781101bee89b3b722907bb4784be0ddebf4377228c50d5989beaa1
 - task_id: almanac-wrong-dates
   repository:
     name: almanac
-    commit: c14f96a809203144b858e8d8f4aba7e8b636f079
+    commit: 690e58c574aca5a42227bff6465ce8c84e07aa36
   family: bugfix
   difficulty: medium
   tags:
   - dates
   - multi-symptom
-  spec_sha256: sha256:0a80a44ba3ec4dfd8fa9e3464be157286f7347309cfacb24c8a7b092b1e14671
+  spec_sha256: sha256:8dd28fe73bccffe4750b2c29458588141c3b046da8f3739568a0e13e5a10a273
   bundle_sha256: sha256:c60212d07e72ca89e74e070a080490c9c6e340c5ebbba65e7c238dcbd192a427
 - task_id: gauge-prefixes
   repository:
@@ -55,7 +55,7 @@ tasks:
   tags:
   - parsing
   - spec
-  spec_sha256: sha256:f119a30ee384e1da587e5bcbb46790f31ae995dec45de698167c56ecfc52c6c1
+  spec_sha256: sha256:d8b2a96ab167feee5a9368d0a82ea18d065391f11439ab260b9bb8f103c58a5f
   bundle_sha256: sha256:7a164fe37e3cfe9a491babe752d1339570f2dc708c44000c73690b6a9a5cc5c7
 - task_id: gauge-split
   repository:
@@ -66,7 +66,7 @@ tasks:
   tags:
   - rounding
   - spec
-  spec_sha256: sha256:4dc54fdce5d18829ccbcbdced7d58be693a8e7e0aa7bfae9cf170a5065a59bb4
+  spec_sha256: sha256:5d8b3990ffcddee1da50faddff697f17b3a7fe2ba361b1edb1b81be7e9e0058d
   bundle_sha256: sha256:002cd326800a1ef2cc79af535150fa7566e55fcaf2d3331c31dccf3af9e4c545
 - task_id: gauge-strict-types
   repository:
@@ -77,7 +77,7 @@ tasks:
   tags:
   - mypy
   - multi-symptom
-  spec_sha256: sha256:4ff64915725748a64e9684704b3bf10884250e7dead743c5edeec9664ef97384
+  spec_sha256: sha256:8197b35868bb23f7d177cbafc611de8c08906e160cf82bbc041c42bf110fa94b
   bundle_sha256: sha256:303a421dbeedcc7b303fe5f46aae07414385a8d3fe7829059f31a30ff023f748
 - task_id: gauge-wrong-results
   repository:
@@ -88,7 +88,7 @@ tasks:
   tags:
   - arithmetic
   - multi-symptom
-  spec_sha256: sha256:9e7ec0df05c48bdecf89299cdef1ec277453fc1c38352fe3edf130bdb9327602
+  spec_sha256: sha256:e6b40efa7b6b63e5c19269c9a62d0decb4ec225bb9a38f01527b3423680de37a
   bundle_sha256: sha256:9d5baf6d55c7ae9908f5c165cb9fdc3d85979e7c4abdc035f3cc8a50d8e03c0a
 - task_id: pathway-build-urls
   repository:
@@ -99,7 +99,7 @@ tasks:
   tags:
   - encoding
   - spec
-  spec_sha256: sha256:48ced054a855726e3d15c57d1d53801bde534fc71366828a6c63b70060cd4997
+  spec_sha256: sha256:7b4a01a56da6e8f86da308370323777252e1590fad6ad5d62ade334e7ec9b8df
   bundle_sha256: sha256:128952e4518b222e187fecc501a3a8d9b356af7fb3bf8d8e67180cba6184b4a4
 - task_id: pathway-one-pattern
   repository:
@@ -110,7 +110,7 @@ tasks:
   tags:
   - duplication
   - cross-module
-  spec_sha256: sha256:08a55a39be2ca2e4b588cba394d7ac85b81bad5e29014a7b6223df708e473f0f
+  spec_sha256: sha256:523e088f1625b4ad3efda2e2c89ce16a6e73d8653842c05c56cd4b80a7ce563f
   bundle_sha256: sha256:3d77c45cbfcd42bf25d65a324359d24e29e95f9b2f8571ab96bd4669b39c4ebe
 - task_id: pathway-pattern-tests
   repository:
@@ -121,7 +121,7 @@ tasks:
   tags:
   - regex
   - spec
-  spec_sha256: sha256:cc4b120626ac407e4295c6376ceaabe301a98319c0816daac26e2b1976540174
+  spec_sha256: sha256:2ec30332700938878c993e24a6a77b01b143bf3e7c079badfa840247efd9b962
   bundle_sha256: sha256:146f1c8cdd628334b8005f8ab9c5f3a8014e9685b19d21ce175ddf71ad25e70d
 - task_id: pathway-wrong-route
   repository:
@@ -132,51 +132,51 @@ tasks:
   tags:
   - routing
   - multi-symptom
-  spec_sha256: sha256:64060ff224d82e69ff5df4d0f4ed3651a39da76da78327b351e87d22112e8f57
+  spec_sha256: sha256:608f0903056c754ce0c9f2740946887e3b96ccf663b9df9a336948add05cfb36
   bundle_sha256: sha256:c009819fce32384073c932ad08b0688461fc2e4d2f19d3f3cd0792737829cb3c
 - task_id: sift-groups
   repository:
     name: sift
-    commit: a1e9420b3195628305e2a0f9b29a4e7ce0031255
+    commit: f16b96287c233881aeb586bb6e123d19e7dedd04
   family: feature
   difficulty: medium
   tags:
   - aggregation
   - spec
-  spec_sha256: sha256:ea81ca927678c12171c239d22a7ad4cbf2b2fe77d274ebab462def026341967a
+  spec_sha256: sha256:b7be7a6c3b67a6179d98a6e81da4eb915a4de9480824c79c5113619b7d8c5896
   bundle_sha256: sha256:eeb5bf63dfbfbf2ae47d0d633519c8e6de9a014faafc4ae572816b2279882049
 - task_id: sift-one-comparison
   repository:
     name: sift
-    commit: 63fdbf072c5eeee6e86cf07515b5911744d46a34
+    commit: 2d6d27851d4f85c75d72fc24202331e2a29b70e5
   family: refactor
   difficulty: medium
   tags:
   - duplication
   - cross-module
-  spec_sha256: sha256:ce242a38ff1ab8546edaf1b9570325534b43b40eaea7cfb97186c143fc7c0e54
+  spec_sha256: sha256:13c565322c7cd557d704112629f206b55920c1d7177792f464a20602e3082b56
   bundle_sha256: sha256:5fc2ed68eb467761db5cd8e0a0dc207a38bbe3ed209cc4d1bc3bf67cda51c127
 - task_id: sift-order-tests
   repository:
     name: sift
-    commit: 306a9aa4fe7235ace2c1d3f19b16ff170ecb27a6
+    commit: 70556762ded1b1136a66f7f94ece5ea315385980
   family: testfix
   difficulty: medium
   tags:
   - sorting
   - spec
-  spec_sha256: sha256:957de39a85ecc1a1ef245a2aad98f99fa375a3a83b6c88a0da176058840efb1e
+  spec_sha256: sha256:7d93a35669e0588ec55c2a0bc7726b916347c5a9fc153494741cf41ea6f8ad69
   bundle_sha256: sha256:4fbc51e36f6d6c1d182630644c417e15406a841ea97867dd2cc269adc2472224
 - task_id: sift-wrong-rows
   repository:
     name: sift
-    commit: 5b64940d2de61338cbe15ca9d24a92e59544d845
+    commit: 2b57ca9ef62d91896a4b0ed86a51a407c4b587fa
   family: bugfix
   difficulty: medium
   tags:
   - parsing
   - multi-symptom
-  spec_sha256: sha256:edde4424736b74a1bb919c1b94b43eec24f09953c548649531086a40f5794de9
+  spec_sha256: sha256:d88dc0ad67ca41ae2c53f524644fc0ee3f95f8c856e18b82cecb813ce234edf0
   bundle_sha256: sha256:5a91a1a4b271945dab31ae0a2fd31feac9ad5a9a3c14dacfd99a8672daafffba
 - task_id: strata-file-format
   repository:
@@ -187,7 +187,7 @@ tasks:
   tags:
   - parsing
   - multi-symptom
-  spec_sha256: sha256:d45ba00616956cc1f396778ffeb86145056ab3b73efba7c3dbf3d71816e14d5d
+  spec_sha256: sha256:09eb543740b1222ff81caba3f46337547bcee24737cad4fa92b0bbe31eeb3cda
   bundle_sha256: sha256:2cc9f436a0bc425bdd7d12721ae08b353c4b7445c51e117eddd1ca0fce5a520e
 - task_id: strata-list-changes
   repository:
@@ -198,7 +198,7 @@ tasks:
   tags:
   - layers
   - cross-module
-  spec_sha256: sha256:77204961a74af6f77fb7ca54a0ac903c8ff1b098363412893b6784732387529b
+  spec_sha256: sha256:63616d188b5f43c3174d7a4d230c747a0c2174037c43ccad1de8c50e62196bdf
   bundle_sha256: sha256:bcd217fff586f1d7b868f85b9e79b346787b436943f395d0e465e397bf030731
 - task_id: strata-origin
   repository:
@@ -209,7 +209,7 @@ tasks:
   tags:
   - layers
   - spec
-  spec_sha256: sha256:18c6a216e7abdef3a72feb0578ea8b765864ee8e7f9ccba1af43ff13467d7d29
+  spec_sha256: sha256:4a933dcdfa4c06faa85f317d08a0bcd6749f70b8e6831ad280b8affcc965a9b4
   bundle_sha256: sha256:a9fb535c6ffbdef0f575a46b89ac58d83d9b0535ed99ccc96456b878817dc2be
 - task_id: strata-references
   repository:
@@ -220,5 +220,5 @@ tasks:
   tags:
   - references
   - multi-symptom
-  spec_sha256: sha256:4c10d471fe4f42eeae3fed96fc7489ad47c07a0b5f6959a8e36e48bdbd5f0adf
+  spec_sha256: sha256:9b1be7e4b70890b84727a6d51e1e994589f59a29b294145838142d056534d3a8
   bundle_sha256: sha256:8d26ebfd982e94ecc4f8760862445519b33e5664950a0ee0a6a78176970ef28e

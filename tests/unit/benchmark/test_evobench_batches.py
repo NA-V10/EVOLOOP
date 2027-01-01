@@ -70,6 +70,6 @@ def test_rebuild_reproduces_committed_files(name: str, tmp_path: Path) -> None:
     source = ROOT / "benchmarks" / "sealed" / name / "source"
     if not source.is_dir():
         pytest.skip(f"private source of {name} not present")
-    build(source, tmp_path / "public", tmp_path / "sealed", name=name, version="0.1.0")
+    build(source, tmp_path / "public", tmp_path / "sealed", name=name, version=manifest(name).version)
     for file in ("tasks.yaml", "manifest.yaml", "sealed.lock.json"):
         assert (tmp_path / "public" / file).read_bytes() == (ROOT / "benchmarks" / name / file).read_bytes(), file

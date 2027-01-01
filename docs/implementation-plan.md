@@ -127,7 +127,7 @@ Verified with `python scripts/check.py` after the EvoBench pilot was added: ruff
 67 source files, import-linter (4 kept, 0 broken), schema drift (32 schemas), and pytest (**550 passed**, including 38
 Docker-marked tests against image `evoloop/agent-sandbox:1`, `sha256:4b36ed52…6ff3df`). With no engine reachable, all 38
 Docker tests skip cleanly and the 4 non-Docker integration tests pass. The
-runtime work was committed as `a5b2f85` and the pilot in a separate commit.
+runtime work was committed as `67ba083` and the pilot in a separate commit.
 
 | Exit criterion | Status | Evidence |
 |---|---|---|
@@ -386,7 +386,7 @@ cluster tracing masked by direct links, a redundant attribution branch). After t
 
 ## Milestone 4 report (2026-12-27)
 
-**Status: approved and merged** (0b27eca, merged to `main` as 3372502).
+**Status: approved and merged** (ee9e0dc, merged to `main` as 7a428ba).
 
 Verified with `python scripts/check.py`: ruff, ruff format, mypy `--strict` on 99 source files, import-linter
 (6 kept, 0 broken; new: the evaluation plane cannot import the learning plane or the experiment runner), schema drift,
@@ -399,7 +399,7 @@ and pytest (**706 passed, 0 skipped**, including the Docker, Postgres and Qdrant
 
 **Real pilot run** (`evoloop experiment run`, results in `var/experiments/20261227T023447Z/results.json`).
 gpt-6-luna for the coder and the skill extractor; split `m4-pilot`: train = ledger + minicron (6 tasks), 2 reserved
-trial tasks, test = kvstore (4 tasks); one generation, test checkpoints 0 and 1; seed 1. Code at f1df485 plus the
+trial tasks, test = kvstore (4 tasks); one generation, test checkpoints 0 and 1; seed 1. Code at 455f2a6 plus the
 uncommitted M4 work (the results file records `dirty: true`).
 
 | Config | Runs | Test pass, checkpoint 0 | Test pass, checkpoint 1 | Train passed | Memory | Skills | Cost |
@@ -464,7 +464,7 @@ caught.
 
 ## Milestone 5 report (2026-12-27)
 
-**Status: approved and merged** (b0fc4df, merged to `main` as 72a62c8).
+**Status: approved and merged** (9f5c047, merged to `main` as 13f2f11).
 
 Verified with `python scripts/check.py`: ruff, ruff format, mypy `--strict` on 105 source files, import-linter
 (6 kept, 0 broken), schema drift, and pytest (**720 passed, 0 skipped**, including the Docker, Postgres and

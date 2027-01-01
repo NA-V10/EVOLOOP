@@ -5,6 +5,7 @@ Date: 2026-12-26
 
 | Doc | Contents |
 |---|---|
+| [usage.md](usage.md) | Every command, by topic: setup, runs, analysis, promotion, policy, experiments, dashboard |
 | [architecture.md](architecture.md) | Planes, modules A–J, interfaces, learning-cycle sequence, sandbox/security model, repository layout |
 | [research-methodology.md](research-methodology.md) | Hypotheses, baselines B0–B4, benchmark and splits, metrics (operationalised), reward, REPO bandit, statistics, ablations, threats to validity |
 | [data-model.md](data-model.md) | PostgreSQL schema, sealed/learning access separation, Pydantic data contracts, experiment config format, export format |

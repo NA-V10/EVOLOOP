@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: "If you use EvoLoop in your research, please cite it as below."
+type: software
+title: "EvoLoop: Recursive Experience-to-Policy Optimization for self-learning coding agents"
+authors:
+  - name: "NA-V10"
+repository-code: "https://github.com/NA-V10/EVOLOOP"
+license: Apache-2.0
+version: 0.0.1
+date-released: 2027-01-01
+keywords:
+  - coding agents
+  - contextual bandits
+  - meta-learning
+  - agent evaluation
+  - reproducible research

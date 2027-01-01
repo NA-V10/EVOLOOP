@@ -40,7 +40,7 @@ def test_the_document_offers_no_way_to_hidden_material() -> None:
 
 def test_benchmarks_and_tasks_come_from_the_public_files() -> None:
     found = {b.name: b for b in files.benchmarks(ROOT / "benchmarks")}
-    assert set(found) == {"evobench-hard", "evobench-pilot"}
+    assert set(found) == {"evobench-hard", "evobench-medium", "evobench-pilot"}
     hard = found["evobench-hard"]
     assert (
         hard.pinned
@@ -48,7 +48,7 @@ def test_benchmarks_and_tasks_come_from_the_public_files() -> None:
         and hard.splits == {"draft": {"train": 6, "trial": 2, "selection": 4, "test": 8}}
     )
     assert not found["evobench-pilot"].pinned
-    assert len(files.tasks(ROOT / "benchmarks")) == 32
+    assert len(files.tasks(ROOT / "benchmarks")) == 52
 
 
 def test_a_split_made_for_another_version_is_left_out(tmp_path: Path) -> None:

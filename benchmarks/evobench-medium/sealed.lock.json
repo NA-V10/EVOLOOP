@@ -1,0 +1,27 @@
+{
+  "benchmark": "evobench-medium",
+  "bundles": {
+    "almanac-free-time": "sha256:28e81f7002fa13510f49ff47a5d54f91a004d14cb3acaf17f74f0bf91a36a9ff",
+    "almanac-missed-events": "sha256:718c9ce3367c955c1bd339aa8c154d526c1040dc7ee890c95f4ceb9c745b1b46",
+    "almanac-rule-text": "sha256:136a8a4b47781101bee89b3b722907bb4784be0ddebf4377228c50d5989beaa1",
+    "almanac-wrong-dates": "sha256:c60212d07e72ca89e74e070a080490c9c6e340c5ebbba65e7c238dcbd192a427",
+    "gauge-prefixes": "sha256:7a164fe37e3cfe9a491babe752d1339570f2dc708c44000c73690b6a9a5cc5c7",
+    "gauge-split": "sha256:002cd326800a1ef2cc79af535150fa7566e55fcaf2d3331c31dccf3af9e4c545",
+    "gauge-strict-types": "sha256:303a421dbeedcc7b303fe5f46aae07414385a8d3fe7829059f31a30ff023f748",
+    "gauge-wrong-results": "sha256:9d5baf6d55c7ae9908f5c165cb9fdc3d85979e7c4abdc035f3cc8a50d8e03c0a",
+    "pathway-build-urls": "sha256:128952e4518b222e187fecc501a3a8d9b356af7fb3bf8d8e67180cba6184b4a4",
+    "pathway-one-pattern": "sha256:3d77c45cbfcd42bf25d65a324359d24e29e95f9b2f8571ab96bd4669b39c4ebe",
+    "pathway-pattern-tests": "sha256:146f1c8cdd628334b8005f8ab9c5f3a8014e9685b19d21ce175ddf71ad25e70d",
+    "pathway-wrong-route": "sha256:c009819fce32384073c932ad08b0688461fc2e4d2f19d3f3cd0792737829cb3c",
+    "sift-groups": "sha256:eeb5bf63dfbfbf2ae47d0d633519c8e6de9a014faafc4ae572816b2279882049",
+    "sift-one-comparison": "sha256:5fc2ed68eb467761db5cd8e0a0dc207a38bbe3ed209cc4d1bc3bf67cda51c127",
+    "sift-order-tests": "sha256:4fbc51e36f6d6c1d182630644c417e15406a841ea97867dd2cc269adc2472224",
+    "sift-wrong-rows": "sha256:5a91a1a4b271945dab31ae0a2fd31feac9ad5a9a3c14dacfd99a8672daafffba",
+    "strata-file-format": "sha256:2cc9f436a0bc425bdd7d12721ae08b353c4b7445c51e117eddd1ca0fce5a520e",
+    "strata-list-changes": "sha256:bcd217fff586f1d7b868f85b9e79b346787b436943f395d0e465e397bf030731",
+    "strata-origin": "sha256:a9fb535c6ffbdef0f575a46b89ac58d83d9b0535ed99ccc96456b878817dc2be",
+    "strata-references": "sha256:8d26ebfd982e94ecc4f8760862445519b33e5664950a0ee0a6a78176970ef28e"
+  },
+  "manifest_hash": "sha256:e5f9a53dee81c593ca45f779f29fc0b269de9aa47c6d256f4b4b9a62167775b5",
+  "version": "0.1.0"
+}

@@ -1,0 +1,10 @@
+# Draft split of evobench-medium 0.1.0, disjoint by repository. Fixed before any run on these tasks. The learner trains on
+# almanac and strata; candidates are judged on sift; the result is measured on pathway and gauge. Two train-repository
+# tasks (one per repository) are reserved for skill trials and are never run as train tasks.
+# refactor, testfix and typefix do not occur in train.
+name: evobench-medium-draft
+manifest_hash: "sha256:e5f9a53dee81c593ca45f779f29fc0b269de9aa47c6d256f4b4b9a62167775b5"
+train_repositories: [almanac, strata]
+selection_repositories: [sift]
+test_repositories: [pathway, gauge]
+trial_tasks: [almanac-missed-events, strata-references]

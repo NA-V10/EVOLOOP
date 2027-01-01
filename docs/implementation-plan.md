@@ -645,7 +645,7 @@ pytest collects; none failed or skipped), and ruff, mypy --strict, import-linter
 
 | Exit criterion of M8 | Status |
 |---|---|
-| EvoBench v1 frozen and calibrated | **started**: a first batch of 20 harder tasks is written and validated (`benchmarks/evobench-hard/`). One real run per task solved 8 of 20, inside the 30 to 60% target but only a rough estimate; the target is about 400 tasks |
+| EvoBench v1 frozen and calibrated | **started**: a first batch of 20 harder tasks is written and validated (`benchmarks/evobench-hard/`). One real run per task solved 8 of 20, inside the 30 to 60% target but only a rough estimate. A second batch of 20, meant to be somewhat easier, is written and validated too (`benchmarks/evobench-medium/`), with its difficulty not yet measured. That makes 40; the target is about 400 tasks |
 | Pre-registration committed before runs | the study plan and its checks exist; no plan has been written |
 | B0 to B4 and ablations run, all runs exported with manifests | works on scripted agents; no real run |
 | Every number regenerated from exports | works on scripted agents (`evoloop experiment report`) |
@@ -714,6 +714,8 @@ minutes per run, one at a time. Improver and extractor calls are small and left 
   agent now states that rule more clearly (ADR-030), which did not fix it: a repeated check solved 6 of 20, and a third of
   the edits were still refused. With the rationale first and strict tool schemas (ADR-031), none of 153 edits
   was refused in a third check, which solved 6 of 20 again: 30%, the lower edge of the 30 to 60% target. The pilot benchmark is at ceiling and has no selection split, so it can measure nothing.
+* A second batch of 20 tasks (`benchmarks/evobench-medium/`, 2027-01-01) covers five new repositories, with the same kind of
+  split. It is meant to be somewhat easier. All tasks are validated in the sandbox; no model has run on them yet.
 * Fixed after the M8 offline part (ADR-028): a benchmark's identity now also covers the task statements and the sealed
   bundles. The pilot keeps its old hash and can only be used for pilots.
 * Ablation A3 cannot run, and off-policy estimates for H3 are not computed (ADR-027).

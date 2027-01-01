@@ -716,8 +716,8 @@ minutes per run, one at a time. Improver and extractor calls are small and left 
   was refused in a third check, which solved 6 of 20 again: 30%, the lower edge of the 30 to 60% target. The pilot benchmark is at ceiling and has no selection split, so it can measure nothing.
 * A second batch of 20 tasks (`benchmarks/evobench-medium/`, 2027-01-01) covers five new repositories, with the same kind of
   split. It is meant to be somewhat easier. All tasks are validated in the sandbox. One real run per
-  task solved 12 of 20 (95% interval 39 to 78%) for $0.045. Two of the eight failures rest on a point the documents leave
-  unclear; the benchmark's README lists them. They should be made clear before a version is frozen.
+  task solved 12 of 20 (95% interval 39 to 78%) for $0.045. One of the eight failures rested on a point the documents left
+  unclear. Version 0.1.1 makes that and two other points clear; no model has run on it yet.
 * Fixed after the M8 offline part (ADR-028): a benchmark's identity now also covers the task statements and the sealed
   bundles. The pilot keeps its old hash and can only be used for pilots.
 * Ablation A3 cannot run, and off-policy estimates for H3 are not computed (ADR-027).

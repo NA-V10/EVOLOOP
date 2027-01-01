@@ -178,13 +178,19 @@ Each strategy $a$ has its own ridge regression over a small context vector $x$ (
 complexity, available knowledge, past reward and cost). Linear Thompson Sampling draws a plausible weight vector per strategy
 and picks the best:
 
-$$\tilde\theta_a \sim \mathcal N\left(A_a^{-1} b_a,\ v^2 A_a^{-1}\right), \qquad a^* = \arg\max_a\ x^\top \tilde\theta_a$$
+```math
+\tilde\theta_a \sim \mathcal N\left(A_a^{-1} b_a,\ v^2 A_a^{-1}\right), \qquad a^* = \arg\max_a\ x^\top \tilde\theta_a
+```
 
-$$A_a \leftarrow A_a + x x^\top, \qquad b_a \leftarrow b_a + r\,x$$
+```math
+A_a \leftarrow A_a + x x^\top, \qquad b_a \leftarrow b_a + r x
+```
 
 The reward can only be created by the evaluation plane. It is the paired gain minus cost, regressions and safety violations:
 
-$$r = \mathrm{clip}\left(\Delta P - \lambda_c\,\hat c - \lambda_r\,RR - \lambda_s\,\mathbb 1[\text{safety}],\ -1,\ 1\right)$$
+```math
+r = \mathrm{clip}\left(\Delta P - \lambda_c \hat c - \lambda_r  \mathrm{RR} - \lambda_s \mathbb 1[\text{safety}],\ -1,\ 1\right)
+```
 
 ### Safeguards against fooling ourselves
 

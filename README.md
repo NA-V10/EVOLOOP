@@ -6,6 +6,7 @@
 
 A research platform for **REPO: Recursive Experience-to-Policy Optimization**
 
+[![Checks](https://github.com/NA-V10/EVOLOOP/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/NA-V10/EVOLOOP/actions/workflows/ci.yml)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache_2.0-2f6f5e.svg)](LICENSE)
 ![Python 3.12 and 3.13](https://img.shields.io/badge/python-3.12_%7C_3.13-2f6f5e.svg)
 ![Type checking: mypy strict](https://img.shields.io/badge/mypy-strict-2f6f5e.svg)
@@ -268,7 +269,8 @@ be reported like any other.
 
 ## Tests and verification
 
-Last full run of the 990 Python tests: 1 January 2027, on the developer's machine, with none failed. There is no continuous integration yet.
+Last full run of the 990 Python tests: 1 January 2027, on the developer's machine, with none failed. On every push, GitHub
+runs the code checks and the unit tests ([workflow](.github/workflows/ci.yml)); the integration, safety and browser tests run locally.
 
 | Suite | Passed | What it covers |
 |---|---:|---|
